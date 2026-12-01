@@ -155,7 +155,8 @@ matched() {
 
 ############################################################################
 if sec 8 "effective dimensionality of every representation"; then
-    "$py" -I "$here/feature_dimensionality.py" --cells "$cell"
+    "$py" -I "$here/feature_dimensionality.py" --cells "$cell" \
+        --sets "${sets_dir}/metabolite_sets.tsv"
 fi
 
 ############################################################################
@@ -185,7 +186,7 @@ PY
 
     echo
     echo "--- 9.3 association, producer-average arm ---"
-    assoc "results/labels/${cell}/producer_average" \
+    assoc "$labels_base/results/labels/${cell}/producer_average" \
           "${sets_dir}/metabolite_sets.tsv" "${out_root}/attene_prodavg"
     echo
     echo "--- 9.4 the same matched comparison report 09 section 4 ran on MetChange ---"
@@ -200,7 +201,7 @@ if sec 10 "does the advantage survive removing the global component?"; then
 
     echo
     echo "--- 10.2 association, global-residual arm ---"
-    assoc "results/labels/${cell}/global_residual" \
+    assoc "$labels_base/results/labels/${cell}/global_residual" \
           "${sets_dir}/metabolite_sets.tsv" "${out_root}/attene_resid"
     echo
     echo "--- 10.3 matched comparison, residual arm ---"

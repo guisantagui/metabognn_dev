@@ -177,7 +177,16 @@ parser.add_argument(
         help='GEM file. To filter genes to keep only the ones in the GEM in use, and save storage space'
 )
 
-parser.add_argument('--out_dir', 
+parser.add_argument(
+        '--gem_only',
+        action="store_true",
+        help=('Compute the penalties over the GEM genes only, instead of over all genes. rank: each sample '
+              'is ranked among its GEM genes (n = GEM genes present), and --threshold is a percentile of '
+              'those. mixture: the mixture model is fitted on the GEM genes\' values only. The output file '
+              'gets the suffix _gemonly. Default: off (rank over all genes, mixture fitted on all genes).')
+)
+
+parser.add_argument('--out_dir',
 	                  type=str,
                     help='Directory where the result will be stored.', 
                     default=os.getcwd())
@@ -194,6 +203,7 @@ convert_to_ensembl = args.convert_to_ensembl
 pen_mode = args.pen_mode
 threshold = args.threshold
 gem_f = args.gem
+gem_only = args.gem_only
 out_dir = args.out_dir
 
 os.makedirs(out_dir, exist_ok=True)
@@ -217,31 +227,43 @@ gene_ids, samples, X, _ = read_matrix(expr_f, mapping=mapping, is_log2=True)
 print("%d genes x %d samples" % X.shape)
 gem_rows = np.array([i for i, g in enumerate(gene_ids) if g in gem_genes])
 print("%d of %d GEM genes present" % (len(gem_rows), len(gem_genes)))
+# --gem_only: the penalty is computed from the GEM genes alone. With all genes
+# (the default) a sample's metabolic genes are placed within its whole
+# transcriptome, so a shift of the non-metabolic genes moves every metabolic
+# penalty together; that common shift is ~68% of MetChange's global axis
+# (report 12 section 6). Within the GEM genes, the mean rank penalty is fixed at
+# ~0.5 in every sample and that shift is removed at source.
+print("penalty universe: %s" % ("GEM genes only (%d)" % len(gem_rows) if gem_only
+                                else "all genes (%d)" % X.shape[0]))
 
 ################################################################################
 # GET PENALTIES                                                                #
 ################################################################################
 if pen_mode == "rank":
     print("Computing rank-based penalties...")
-    n_genes = X.shape[0]
+    # The genes ranked: all of them, or only the GEM genes with --gem_only.
+    rank_rows = gem_rows if gem_only else np.arange(X.shape[0])
+    n_genes = len(rank_rows)
     chunk_size = 128
     pen = np.empty((len(gem_rows), X.shape[1]), np.float32)
     for start in range(0, X.shape[1], chunk_size):
         # Shape: genes x samples. Rank each sample independently (ascending, average ties)
-        x = X[:, start:start + chunk_size]
+        x = X[rank_rows, start:start + chunk_size]
         ranks = rankdata(x, axis=0, method="average")
         pvals = 1.0 - ranks / n_genes
         # Calculate the percentile separately for each sample
         cutoffs = np.percentile(pvals, 100 - threshold, axis=0)
         # Apply penalty
         pvals[pvals >= cutoffs] = 1.0
-        pen[:, start:start + chunk_size] = pvals[gem_rows]
+        pen[:, start:start + chunk_size] = pvals if gem_only else pvals[gem_rows]
 elif pen_mode == "mixture":
     print("Fitting the expression mixture model...")
     rng = np.random.default_rng(1)
     # A random sample of all values is enough for the fit (the fitting functions
     # subsample anyway); flattening the whole matrix would copy it.
-    flat = X.ravel()
+    # With --gem_only the fit uses the GEM genes' values only (a copy of those
+    # rows, ~2,800 genes, so small).
+    flat = X[gem_rows].ravel() if gem_only else X.ravel()
     pooled = flat[rng.integers(0, flat.size, size=min(flat.size, 5_000_000))].astype(np.float64)
     pooled = pooled[np.isfinite(pooled)]
     pos = pooled[pooled > 0]
@@ -265,7 +287,7 @@ else:
 ################################################################################
 # SAVE                                                                         #
 ################################################################################
-out_name = "%s_%s.csv" % (os.path.basename(expr_f).split('.')[0], pen_mode)
+out_name = "%s_%s%s.csv" % (os.path.basename(expr_f).split('.')[0], pen_mode, "_gemonly" if gem_only else "")
 pd.DataFrame(pen, index=[gene_ids[i] for i in gem_rows], columns=samples).to_csv(
     os.path.join(out_dir, out_name), index_label="ensembl_gene_id", float_format="%.7g")
 print("%s saved in %s." % (out_name, out_dir))

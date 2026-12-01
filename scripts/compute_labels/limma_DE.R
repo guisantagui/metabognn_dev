@@ -35,12 +35,14 @@ parser <- add_argument(parser = parser,
                        arg = c("--expr",
                                "--mdat",
                                "--workers",
+                               "--regress_g",
                                "--out_dir"),
                        help = c("Expression matrix (CSV)",
                                 "Metadata file (CSV)",
                                 "Number of parallel workers",
+                                "Whether sample global metabolic capacity should be regressed out before limma fitting",
                                 "Output directory to save the results."),
-                       flag = c(F, F, F, F))
+                       flag = c(FALSE, FALSE, FALSE, TRUE, FALSE))
 
 parser <- add_argument(parser = parser, arg = "--reader", default = "fread",
                        help = paste("How the matrix is read: fread (fast) or lines (line by line,",
@@ -60,6 +62,7 @@ workers <- as.numeric(parsed$workers)
 out_dir <- parsed$out_dir
 reader <- parsed$reader
 if (!reader %in% c("fread", "lines")) stop("--reader must be fread or lines")
+regress_g <- isTRUE(parsed$regress_g)
 
 if (!dir.exists(out_dir)) {
         dir.create(out_dir, recursive = TRUE)
@@ -166,6 +169,102 @@ if (!identical(mdat$id, colnames(expr))) {
 #        mdat$rna_plate,
 #        function(x) paste(strsplit(x, split = "_")[[1]][1:3], collapse = "_")
 #)
+
+# Global axis (--regress_g)
+################################################################################
+# MetChange scores of one sample move almost entirely together: one axis holds
+# ~95% of the variance, also between DMSO wells of one batch, so it is a
+# property of the scoring (the LP averages any variation of a sample's
+# penalties into a shift of every metabolite), mostly filled by batch and noise
+# (reports 12 and 13). Removed here, per cell line, before any fit:
+#   z    = each feature standardised over all samples (mean, SD with na.rm)
+#   g    = per-sample mean of z over features
+#   b_m  = slope of z_m on g, one per feature, pooled within batch: g is
+#          centred within each batch, so differences between batch means do not
+#          set the slope. (Centring z within batch too changes nothing: the
+#          batch-centred g sums to zero within each batch. With missing values
+#          this holds only approximately.)
+#   expr <- expr - sd_m * b_m * (g - mean(g))
+# i.e. the regression on g done on z and mapped back to the original units, so
+# basal.csv and log2FC.csv keep the units of the input. The slope uses all
+# samples, treated included: fitting it on the controls only leaves the same
+# residual (report 13 section 6). g is then fitted as its own outcome with each
+# perturbation's design (g_labels.csv), in z units. Saved: g_params.csv (mean,
+# SD, slope per feature), g_samples.csv (g per sample), g_qc.txt.
+regress_out_g <- function(expr, batch, chunk = 500L) {
+    p <- nrow(expr)
+    n <- ncol(expr)
+    mu <- rowMeans(expr, na.rm = TRUE)
+    sdv <- numeric(p)
+    g_sum <- numeric(n)
+    g_cnt <- numeric(n)
+    rows <- split(seq_len(p), ceiling(seq_len(p) / chunk))
+    for (r in rows) {
+        z <- (expr[r, , drop = FALSE] - mu[r])
+        sdv[r] <- sqrt(rowMeans(z^2, na.rm = TRUE))
+        z <- z / sdv[r]
+        g_sum <- g_sum + colSums(z, na.rm = TRUE)
+        g_cnt <- g_cnt + colSums(!is.na(z))
+    }
+    g <- g_sum / g_cnt
+    if (any(!is.finite(g))) stop(sprintf("%d samples have no finite value: g undefined", sum(!is.finite(g))))
+    gb <- g - ave(g, batch)          # g centred within batch
+    gc <- g - mean(g)
+    b <- numeric(p)
+    ss_tot <- 0
+    ss_res <- 0
+    for (r in rows) {
+        z <- (expr[r, , drop = FALSE] - mu[r]) / sdv[r]
+        ok <- !is.na(z)
+        b[r] <- rowSums(z * rep(gb, each = length(r)), na.rm = TRUE) /
+            as.vector(ok %*% (gb^2))
+        zr <- z - b[r] %o% gc
+        ss_tot <- ss_tot + sum(z^2, na.rm = TRUE)
+        ss_res <- ss_res + sum(zr^2, na.rm = TRUE)
+        expr[r, ] <- expr[r, , drop = FALSE] - (sdv[r] * b[r]) %o% gc
+    }
+    list(expr = expr, g = g, mu = mu, sd = sdv, b = b, var_explained = 1 - ss_res / ss_tot)
+}
+
+# QC only: correlation of the first principal component of z with g, by power
+# iteration (the first component holds ~95% of the variance, so it converges in
+# a few steps). Missing values count as the feature mean.
+pc1_vs_g <- function(expr, mu, sdv, g, iters = 30L) {
+    z <- (expr - mu) / sdv
+    z[is.na(z)] <- 0
+    v <- rep(1 / sqrt(ncol(z)), ncol(z))
+    for (i in seq_len(iters)) {
+        v <- crossprod(z, z %*% v)[, 1]
+        v <- v / sqrt(sum(v^2))
+    }
+    cor(v, g)
+}
+
+g_axis <- NULL
+if (regress_g) {
+    if (is.null(mdat$batch)) stop("--regress_g needs a batch column in the metadata")
+    message("--regress_g: removing the global axis g from every feature")
+    reg <- regress_out_g(expr, mdat$batch)
+    # the PC1 check is made on the input, so it runs before expr is replaced
+    pc1_r <- tryCatch(pc1_vs_g(expr, reg$mu, reg$sd, reg$g), error = function(e) NA_real_)
+    expr <- reg$expr
+    g_axis <- setNames(reg$g, colnames(expr))
+    qc <- c(sprintf("features            : %d", nrow(expr)),
+            sprintf("samples             : %d", ncol(expr)),
+            sprintf("var(g)              : %.4f", var(reg$g)),
+            sprintf("variance of z explained by g (slopes): %.4f", reg$var_explained),
+            sprintf("cor(PC1 of z, g)    : %.6f  (sign arbitrary; |r| near 1 means g is the leading axis)", pc1_r),
+            sprintf("slopes              : mean %.4f, SD %.4f, range %.4f to %.4f",
+                    mean(reg$b), sd(reg$b), min(reg$b), max(reg$b)))
+    message(paste(qc, collapse = "\n"))
+    writeLines(qc, file.path(out_dir, "g_qc.txt"))
+    fwrite(data.table(feature = rownames(expr), mean = reg$mu, sd = reg$sd, slope = reg$b),
+           file.path(out_dir, "g_params.csv"))
+    fwrite(data.table(id = colnames(expr), batch = mdat$batch, g = reg$g),
+           file.path(out_dir, "g_samples.csv"))
+    rm(reg)
+    invisible(gc())
+}
 
 perts <- unique(mdat$perturbation[mdat$exper_group != "ctrl"])
 if (!is.na(parsed$perts)) {
@@ -306,7 +405,23 @@ fit_one <- function(pert) {
         out <- out[match(genes_all, rownames(results)), , drop = FALSE]
     }
     dimnames(out) <- NULL
-    list(out = out, info = info)
+
+    # --regress_g: g as its own outcome, same design, block and correlation as
+    # the features. One row, so eBayes has nothing to pool: ordinary t.
+    g_out <- NULL
+    if (!is.null(g_axis)) {
+        gy <- matrix(g_axis[sel], nrow = 1, dimnames = list("g", NULL))
+        gfit <- if (info$n_batches > 1) {
+            lmFit(gy, design, block = mdat_filt$batch, correlation = info$correlation)
+        } else {
+            lmFit(gy, design)
+        }
+        se <- gfit$stdev.unscaled[1, 2] * gfit$sigma[1]
+        t_g <- gfit$coefficients[1, 2] / se
+        g_out <- c(basal = gfit$coefficients[1, 1], dg = gfit$coefficients[1, 2], t = t_g,
+                   df = gfit$df.residual[1], pval = 2 * pt(-abs(t_g), gfit$df.residual[1]))
+    }
+    list(out = out, info = info, g = g_out)
 }
 
 # Checkpoints
@@ -323,10 +438,14 @@ dir.create(ckpt_dir, showWarnings = FALSE)
 ckpt_f <- function(j) file.path(ckpt_dir, sprintf("%05d.rds", j))
 manifest_f <- file.path(ckpt_dir, "manifest.rds")
 manifest <- list(perts = perts, genes = genes_all)
+# --regress_g is recorded only when set, so checkpoints written before the
+# option existed still match runs without it; checkpoints of the other kind stop
+# the run instead of being mixed in.
+if (regress_g) manifest$regress_g <- TRUE
 if (file.exists(manifest_f)) {
     if (!identical(readRDS(manifest_f), manifest)) {
-        stop(sprintf("%s holds results for other perturbations or genes: delete it or use another --out_dir",
-                     ckpt_dir))
+        stop(sprintf(paste("%s holds results for other perturbations or genes, or made with(out) --regress_g:",
+                           "delete it or use another --out_dir"), ckpt_dir))
     }
 } else {
     saveRDS(manifest, manifest_f)
@@ -388,10 +507,13 @@ log2FCs <- empty()
 pvals <- empty()
 qvals <- empty()
 info <- vector("list", length(perts))
+g_lab <- matrix(NA_real_, nrow = length(perts), ncol = 5,
+                dimnames = list(perts, c("basal", "dg", "t", "df", "pval")))
 for (j in seq_along(perts)) {
     res <- readRDS(ckpt_f(j))
     stopifnot(identical(res$pert, perts[j]))
     info[[j]] <- as.data.frame(c(list(perturbation = perts[j]), res$info))
+    if (!is.null(res$g)) g_lab[j, ] <- res$g
     if (is.null(res$out)) next
     basal[, j] <- res$out[, 1]
     log2FCs[, j] <- res$out[, 2]
@@ -408,6 +530,15 @@ write_table_fast(qvals, f = file.path(out_dir, "qvals.csv"))
 fwrite(rbindlist(info), file.path(out_dir, "fit_info.csv"))
 # marker: these outputs use the controls as the reference level (fix_limma_reference_sign.py refuses to touch them)
 writeLines("reference level: ctrl (explicit)", file.path(out_dir, "reference_level.txt"))
+if (regress_g) {
+    # g per perturbation, in z units (mean z over features): basal = controls'
+    # mean, dg = change; qval = BH over perturbations
+    g_dt <- data.table(perturbation = perts, g_lab)
+    g_dt[, qval := p.adjust(pval, method = "BH")]
+    fwrite(g_dt, file.path(out_dir, "g_labels.csv"))
+    message(sprintf("g_labels.csv: %d perturbations with dg, %d at q < 0.05",
+                    sum(!is.na(g_dt$dg)), sum(g_dt$qval < 0.05, na.rm = TRUE)))
+}
 
 message(sprintf("basal.csv, log2FC.csv, pvals.csv, qvals.csv and fit_info.csv saved at %s", out_dir))
 message(sprintf("The checkpoints in %s can be deleted.", ckpt_dir))

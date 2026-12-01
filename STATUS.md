@@ -4,6 +4,15 @@ This replaces five dated banners covering 2026-11-25 to 11-27. Their detail is i
 what follows is the standing picture. The FNN plan below (**Goal and standing constraints** onwards) is
 unchanged.
 
+> **Update 2026-12-01 (report 13).** Finding A as stated below is **misattributed**.
+> - MMP-down drugs sit at zero on the TCA endpoints. The deviating group is the **inactive** reference.
+> - With `g` removed, **MMP-up vs inactive gives the same AUROC as MMP-down vs inactive** (0.349 vs 0.349).
+> - The inactive group's signal sits in non-responsive, mostly 6 h perturbations.
+> - Separately, the global axis `g` turns out to be **structural, not drug-driven**: it is 94% of the variance
+>   even between DMSO wells in one batch, batch explains about half of it, and drugs about 12%.
+>
+> See "Finding A, revised" below, and the new top items in the Open list.
+
 ## Two phases, and we are in the first
 
 1. **Validation (current): can MetChange describe real metabolic phenotypes?** Not "is MetChange a valid FBA
@@ -36,7 +45,7 @@ report 11 §10.
 | challenge | result |
 |---|---|
 | producer-average null (same genes, same metabolites, **no LP**) | producer-average is **null** (rand 0.10–0.92) where MetChange is at the floor |
-| removing the dominant global component | signal retained (rand 0.010–0.040) |
+| removing the dominant global component | signal retained (rand 0.010–0.040). **But** in that arm MMP-up vs inactive gives the same AUROC (0.349), so the signal is not MMP-down-specific (report 13 §4) |
 | cross-cell control (HepG2 phenotype × A549 labels) | **passes** — A549 labels carry no information (18/18 rows at chance), so it is not compound chemistry |
 | a clean metabolite set | holds — `tca_endpoints` (6 canonical intermediates) gives 0.357–0.366, same as the contaminated `tca` |
 | expression baseline | null (0.405, rand 0.12) |
@@ -72,13 +81,46 @@ So the defensible version of A is narrow: **in MMP-down drugs the TCA endpoints 
 the metabolome than in inactive drugs, with no established absolute direction.** Whether that is a real
 metabolic phenotype or a property of the scoring is the open question.
 
+## Finding A, revised (2026-12-01, report 13)
+
+The one-sample tests (each group against zero) and the `g`-removed arm show that **the paragraph above
+attributes the contrast to the wrong group**.
+
+**MetChange reference arm, `tca_endpoints all_nohub`:**
+- MMP-down: `z` −0.10, p 0.10.
+- Inactive: `z` **+0.23, p 5e-14**.
+- Every absolute statistic (`sign_mean`, `median_raw`, `tz_mean`) is null for the contrast, AUROC 0.51–0.52.
+
+**`g`-removed arm (`attene_resid`):**
+- MMP-down sits at zero on `z`, median and sign (p 0.49–0.99).
+- Inactive is strongly positive: `z` +0.48, p 2e-26; `sign_mean` +0.37, p 2e-22.
+- **MMP-up vs inactive gives AUROC 0.349, identical to MMP-down vs inactive.** A contrast that separates both
+  phenotype directions from the reference equally is a property of the reference.
+
+**Where the inactive group's signal lives**, at perturbation level:
+- Responsive perturbations of both groups move the same way: TCA relatively easier to produce, −0.29 and
+  −0.18.
+- Non-responsive inactive perturbations sit at **+0.15 (p 4e-10)**, and at **+0.31 at 6 h**.
+- Inactive drugs are responsive 8% of the time against 22% for MMP-down, and are more often at 6 h.
+
+So `z = 0` is not "no change". The noise floor is shifted and depends on timepoint, and composition alone
+could produce the contrast. A residual difference of about 0.1–0.2 remains within strata. That is untested,
+because report 09 matched on `n_sig` and cytotoxicity but not timepoint.
+
+**Current defensible statement:** in HepG2 MetChange, the TCA endpoints of **inactive** drugs sit higher
+against the rest of the metabolome than those of drugs with either MMP phenotype, concentrated in
+non-responsive 6 h perturbations. **Nothing yet shows a metabolic phenotype of membrane-potential loss.**
+Open items 1 and 2 decide whether anything specific survives.
+
 ## Facts about the method that constrain every result
 
 **Every set-level statistic in reports 08–11 is RELATIVE.** `z` subtracts each perturbation's mean over all
 features; `auroc` is a within-column ECDF; `sign_dev`, `sig_dev` and `sig_signed_dev` subtract their column
 mean. Only `sign_mean` is uncentred. So "pathway X associates with phenotype Y" has always meant "X moves
 differently from the rest of the metabolome", never "X moves up" or "X moves down". The reports word several
-of these as absolute. `reproduce_report11.sh` now runs `--mode value --mode sign` so that `sign_mean` is
+of these as absolute. `reproduce_report11.sh` now runs `--mode value --mode sign --mode abs` (the last adds
+the uncentred `median_raw` and `tz_mean`, plus `onesample_results.tsv` with per-group tests against the null
+value), so that `sign_mean` is
 always available alongside.
 
 **The label matrix is one-dimensional, and we now know why (report 12, 2026-11-27).** PC1 = 95.5% (HepG2) /
@@ -135,10 +177,51 @@ counterpart**, so the expression arm cannot be run on a clean TCA gene list.
 **Folate is a dead MetChange feature** — 0th-percentile SD in both cell lines — so the NCI-60 design is **25
 metabolites, not 26**.
 
+**The global axis `g` is structural, not drug-driven (2026-12-01, report 13 §6).** HepG2, absolute MetChange,
+51,455 samples, `g` = the mean per-metabolite z-score:
+- **The axis exists without drugs.** PC1 holds 93.5% of the variance in controls, and 93.6% between replicate
+  DMSO wells within one batch. That is report 12's averaging mechanism applied to pure noise.
+- **What moves samples along it:**
+  - batch: R² 0.52 in controls, 0.43 in treated;
+  - timepoint: 0.03;
+  - perturbation: about 12% of treated variance, beyond batch and the within-batch shuffle baseline;
+  - replicate split-half r of `g`: 0.23.
+- **At 6 h, drug-driven movement along `g` is barely above the control noise** (SD 0.83 vs 0.72), against
+  0.73 vs 0.49 at 24 h.
+- **Where the slope is fitted doesn't matter.** Controls-only vs all-sample slopes correlate at 0.967 and
+  leave the same residual (5.3% of variance).
+
+So remove `g` per cell line, fitting the slope on all samples, **before** limma (`limma_DE.R` unchanged on the
+residual matrix). Use `g`, not PC1, and never a pooled PCA across cell lines. Keep `g` as its own one-row limma
+outcome, expecting a reliability of about 0.2. `scripts/utilities/regress_g.ipynb` implements the removal;
+fix three things before using its output:
+1. It appends `g` as a row of the label matrix, and every consumer treats rows as metabolites.
+2. It saves in z units, so `basal` ≈ 0. Back-transform with `* sd + mean`.
+3. It drops features with any NaN.
+
 ## Open, in priority order
 
 Items 1 and 2 of the previous list are **done**: the chain test located the collapse at the LP, and the
 penalty question is settled — keep `rank` over all genes, remove the common axis post hoc (report 12).
+
+**Added 2026-12-01 (report 13), ahead of the numbered list:**
+
+- **a. Is anything MMP-specific left in finding A?**
+  - Test the MMP-down vs inactive contrast stratified by timepoint × responsiveness.
+  - Run the one-sample tests against an empirical reference (non-responsive or DMSO-vs-DMSO perturbations)
+    instead of zero.
+  - Check whether the +0.31 offset at 6 h appears in DMSO-vs-DMSO comparisons. If it does, `z` needs
+    per-timepoint recentring.
+- **b. Finish report 11.** Job 6450351 hit the 4 h limit in §10.4, so §11 never ran; its section list also
+  read `8 9 10 1`. Raise `--time` in `launch_report11_slurm.sh` to about 8 h, then
+  `sbatch launch_report11_slurm.sh 10 11`.
+- **c. Fix the derived arms' matched comparisons.**
+  - `producer_average/` and `global_residual/` have no q-values, so `n_sig` is 0 throughout and "matched on
+    n_sig" is uninformative. Carry `n_sig` over from the reference arm.
+  - `z_cytotox` matching yields 0 pairs within the caliper in every arm. Not yet investigated.
+- **d. Produce `g`-residualised limma labels** (`regress_g.ipynb` fixed, then `limma_DE.R`, plus `g` as a
+  separate one-row fit). This is item 3 below made concrete. It also gives the proper residual arm, with
+  p-values and therefore `tz_mean`.
 
 1. **Is the MetChange residual complementary to expression, or a lossy summary of it?** Residual PR **6.36**
    against expression's **13.96** — ~6 dimensions of metabolite-specific information plus one global axis,
@@ -158,6 +241,7 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
    currently choosing on the common component (report 12 §8.2).
 4. **Re-run the four-arm comparison with `--mode sign`**, now that `reproduce_report11.sh` includes it, for
    the absolute-direction table across all four representations. `sbatch launch_report11_slurm.sh`.
+   *Partly done (2026-12-01):* §8–10.3 ran with `--mode abs` too; §10.4 and §11 remain (item b above).
 5. **Confirm the averaging mechanism** by extracting the flux-carrying reactions per optimal solution and
    measuring route overlap across metabolites. Needs Gurobi, cluster-side. The same run confirms
    min-over-routes for report 11 §10.3b.

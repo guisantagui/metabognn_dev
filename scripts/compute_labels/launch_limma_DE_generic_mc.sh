@@ -26,10 +26,14 @@ workers="$3"
 mode="$4"
 penalty="$5"
 medium_f="$6"
+# Optional 7th argument: "regress_g" removes the global axis g before fitting
+# (limma_DE.R --regress_g) and writes to <penalty>_gresid/ (or expr_gresid/),
+# so the labels without it are not overwritten.
+regress_g="${7:-}"
 
 # Validate arguments
 if [[ $# -lt 4 ]]; then
-    echo "Usage: sbatch $0 project_dir cell workers mode [penalty] [medium_f]"
+    echo "Usage: sbatch $0 project_dir cell workers mode [penalty] [medium_f] [regress_g]"
     exit 1
 fi
 
@@ -72,6 +76,16 @@ else
     exit 1
 fi
 
+g_flag=()
+if [[ "$regress_g" == "regress_g" ]]; then
+    g_flag=(--regress_g)
+    out_dir_cell="${out_dir_cell%/}_gresid/"
+    echo "Removing the global axis g before fitting; output in ${out_dir_cell}"
+elif [[ -n "$regress_g" ]]; then
+    echo "ERROR: 7th argument must be 'regress_g' or empty, got '${regress_g}'."
+    exit 1
+fi
+
 mkdir -p "$out_dir_cell"
 
 # Run limma
@@ -83,6 +97,7 @@ if [[ -f "$mdat" && -f "$expr" ]]; then
         --workers "$workers" \
         --reader "$reader" \
         --out_dir "$out_dir_cell" \
+        "${g_flag[@]}" \
         || { echo "limma failed or stopped for ${cell}: resubmit to resume from checkpoints"; exit 1; }
 else
     echo "ERROR: either '${mdat}' or '${expr}' don't exist."
