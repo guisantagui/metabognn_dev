@@ -5,7 +5,7 @@
 #SBATCH --partition=batch
 #SBATCH --time=0-08:00:00
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=128G
+#SBATCH --mem=100G
 #SBATCH --output=%x_%j.out
 #SBATCH --error=%x_%j.err
 
