@@ -8,8 +8,9 @@ Follows report 11 §10 and report 12. Two things are settled here, both on HepG2
 
 Sources: report 11 jobs 6428260 (Nov 27) and 6450351 (Nov 30); `onesample_results.tsv` and `set_results.tsv`
 in `results/mc_phenotype_assoc/HEPG2/attene_{mc_ref,prodavg,resid,expr_ref}/`; a perturbation-level
-stratification run ad hoc from `attene_mc_ref/set_member_values.npz`; and `g_axis_source.py` (§6), saved
-with its output in `results/mc_phenotype_assoc/HEPG2/g_axis_source/`.
+stratification run ad hoc from `attene_mc_ref/set_member_values.npz`; and
+`scripts/mc_phenotype_assoc/g_axis_source.py` (§6), with its output in
+`results/mc_phenotype_assoc/HEPG2/g_axis_source/`.
 
 ## 1. Verdict first
 
@@ -270,4 +271,4 @@ noise, so removing it is justified. The decisions taken:
 | §2 run status | `scripts/mc_phenotype_assoc/logs/report11_6428260.out`, `report11_6450351.out` |
 | §3, §4 tables | `results/mc_phenotype_assoc/HEPG2/attene_{mc_ref,resid,prodavg}/{onesample,set}_results.tsv`, filtered to `tca_endpoints all_nohub`, groups `MMP_down` and `inactive` |
 | §3 `g` per drug, §5 stratification | ad hoc, from `attene_mc_ref/set_member_values.npz` (`colmean_z`) and `per_drug_scores.tsv`; not yet scripted |
-| §6 | `results/mc_phenotype_assoc/HEPG2/g_axis_source/g_axis_source.py`, output `g_axis_source.out`. Run with `srun -p interactive -c 8 --mem=64G` in the `metabolic_drug_repurposing` env, about 10 min |
+| §6 | `scripts/mc_phenotype_assoc/g_axis_source.py`, output `results/mc_phenotype_assoc/HEPG2/g_axis_source/g_axis_source.out`. Run with `srun -p interactive -c 8 --mem=64G` in the `metabolic_drug_repurposing` env, about 10 min |
