@@ -13,6 +13,27 @@ unchanged.
 >
 > See "Finding A, revised" below, and the new top items in the Open list.
 
+> **Update 2026-12-01 (report 13 Part II, NCI-60 exchange fluxes).**
+> - **No method tracks how exchange fluxes differ between cell lines:** MetChange (with or without `g`, either
+>   ranking), METAFlux (CellMiner or DepMap expression) and an expression-only null are all at the floor.
+> - **METAFlux's published NCI-60 validation does not test expression.** Its per-line and pooled Spearman
+>   (reproduced: 0.70–0.74) are unchanged when lines are given other lines' predictions.
+> - **The expression-dependent part of METAFlux's predictions** changes almost completely between two RNA-seq
+>   datasets of the same lines (median r 0.09).
+> - **Open item 6 is answered for NCI-60:** METAFlux gives no advantage.
+>
+> See "NCI-60 flux validation" below.
+
+> **Update 2026-12-01 (report 13 Part III, the phenotype findings revisited).**
+> - **Finding B survives every check that undid finding A:** random metabolite sets (0 of 1,000 reach it), the
+>   global axis `g`, and transcriptional response size (+0.27 with both partialled out). It is now the only
+>   standing result, still post-hoc in its drug selection: it needs one confirmatory run on unseen data.
+> - **MMP on `g`-removed labels, adjusted for timepoint and responsiveness:** no membrane-potential-specific
+>   shift in glycolysis or TCA; both MMP directions deviate from inactive drugs alike. MMP-down vs MMP-up
+>   differ only on adenylates and energy currency, a post-hoc lead.
+> - **Feasibility of the metabolic premise now hinges on B's confirmatory test.** Every comparison with a
+>   direct measurement is null: Schuhknecht metabolomics (report 05) and NCI-60 fluxes (Part II).
+
 ## Two phases, and we are in the first
 
 1. **Validation (current): can MetChange describe real metabolic phenotypes?** Not "is MetChange a valid FBA
@@ -31,14 +52,31 @@ out as "the wrong unit" was too narrow: it answered the question "what predicts 
 capacity", not the question the project is actually asking. The repo already carries both METAFlux media
 mapped to Human-GEM 2.0 ids (`data/GEMs/gem_mediums/Human-GEM/notes.md`, all 108 exchanges resolving 1:1).
 
-## The two strongest validation findings
+## The two strongest validation findings (as of 2026-12-01: A withdrawn, B standing)
 
 **A. Membrane potential ↔ central carbon metabolite production (HepG2).** `tca` and `pyruvate` separate
 MMP-down from inactive drugs, AUROC 0.357–0.395 at the random-set floor (p 0.005), n=144/475. Report 09 §3–4,
-report 11 §10.
+report 11 §10. **Withdrawn (report 13):**
+- the contrast is carried by the inactive reference group;
+- MMP-up vs inactive gives the same AUROC;
+- on `g`-removed labels, MMP-down vs MMP-up shows no glycolysis or TCA difference (report 13 §20).
 
 **B. Proliferation ↔ nucleotide production (PRISM).** The pre-registered conditional prediction confirmed:
 +0.291 raw, +0.302 partial, 104% retention, 10/10 cell pairs, on five non-HepG2 lines. Report 10 §10, §12.
+**Audited 2026-12-01 (report 13 §21–§22) with the checks that undid A, and it holds:**
+
+| check | matched drugs (28), mean r | pairs > 0 |
+|---|---|---|
+| as reported, reconstructed from per-perturbation values | +0.291 | 10/10 |
+| random metabolite sets of the same size (1,000) | median +0.006, 99th pct +0.233; **0/1000 reach +0.291** | |
+| `g` alone as the predictor | −0.031 | 5/10 |
+| `dntp_endpoints` partial on `g` and log1p(`n_sig`) | **+0.268** | 9/10 |
+
+`sign_mean` is flat (+0.025), but on labels with `g` left in the uncentred sign follows `g`, so the partial on
+`g` is the meaningful version. **Still not confirmatory:** the 28 drugs are the product of five post-hoc
+narrowings, and 10 pairs from 5 cell lines put every p-value at its floor (report 10 §11.4). The frozen
+specification must be run once on data the search never touched. That is open item i, and the project's
+feasibility rests on it.
 
 ## What finding A has survived
 
@@ -111,6 +149,75 @@ because report 09 matched on `n_sig` and cytotoxicity but not timepoint.
 against the rest of the metabolome than those of drugs with either MMP phenotype, concentrated in
 non-responsive 6 h perturbations. **Nothing yet shows a metabolic phenotype of membrane-potential loss.**
 Open items 1 and 2 decide whether anything specific survives.
+
+**On `g`-removed labels (report 13 §20)**, with contrasts adjusted for timepoint and expression
+responsiveness, drugs weighted equally and drug-level permutation:
+- **Against inactive drugs, both MMP directions shift the same way:** TCA endpoints, pyruvate and glycolysis
+  endpoints become easier to produce (TCA endpoints: MMP-down −0.53, MMP-up −0.74, q ≤ 0.004). The covariate
+  adjustment does not remove the inactive group's deviation.
+- **MMP-down vs MMP-up:** no difference in glycolysis, pyruvate or TCA; the pre-registered glycolytic-shift
+  prediction fails. The only difference: adenylates and energy currency are harder to produce in MMP-up (z −0.23,
+  q 0.04), a post-hoc lead since many MMP-up compounds inhibit ATP synthase.
+- **Expression separates the two directions on central-carbon genes** (lower in MMP-down, q ≈ 0.02); MetChange
+  does not.
+
+**Finding A is withdrawn.**
+
+## NCI-60 flux validation (2026-12-01, report 13 Part II)
+
+The first dataset in the project that measures flux: S5 of the Human1 paper, 11 NCI-60 lines × 26 exchange
+fluxes plus growth. Notebook `scripts/utilities/nci60_comp_mc_vs_fluxes.ipynb`.
+
+**The test, fixed before looking.** Per metabolite, across the 11 lines, with `g` removed first. Inference
+permutes the lines of the whole score matrix, and the primary statistic is the mean Spearman over the 14
+metabolites the network can produce. The other 11 are import-only: nine essential amino acids with identical
+MetChange profiles, plus choline and carnitine; folate is dead.
+
+| arm | mean r (agreement direction) | p |
+|---|---|---|
+| MetChange, `g` removed | +0.062 | 0.25 |
+| MetChange GEM-only, `g` removed | +0.040 | 0.33 |
+| METAFlux (original R package), CellMiner expression | +0.084 | 0.21 |
+| METAFlux, DepMap expression | +0.006 | 0.96 (two-sided) |
+| expression producer average (no LP) | ≈0 | 0.96 (two-sided) |
+
+**Everything is null.** The null SD is about 0.10 with 11 lines, so this rules out a strong between-line
+signal only. Since even the expression-only null is flat, **this dataset cannot rank the methods.**
+
+**METAFlux's NCI-60 validation (Huang et al. 2023, Fig. 2) measures the medium, not expression.**
+- **Reproduced:** pooled ρ 0.70 (paper 0.74), per-line ρ 0.71–0.74 (paper 0.7–0.8), ornithine −0.58 with
+  DepMap (paper about −0.5).
+- **But the per-line statistic is the same with another line's predictions (0.72) or one average profile
+  (0.75–0.76).** Pooled ρ is unchanged when predictions are shuffled between lines.
+- **Why:** predicted exchange profiles correlate at 0.95 between lines; metabolite identity explains 94% of
+  their variance.
+- **The expression-dependent part isn't reproducible:** CellMiner vs DepMap predictions for the same exchange
+  and lines correlate at a median 0.09, and the per-metabolite correlations agree between the two at 0.18.
+- **The paper's own no-medium control (ρ 0.15) shows the medium carries the result.** Eleven similar lines in
+  one medium cannot validate expression-to-flux.
+
+**So METAFlux has no better evidence than MetChange** for the claim the tool needs: that differences in
+expression between samples become correct differences in metabolism.
+
+**One positive hint, exploratory:** MetChange's `g` tracks measured growth across the 11 lines (Spearman −0.65,
+p 0.03; GEM-only −0.61): lines scored as globally cheaper grow faster. Expression's mean axis does not (−0.15),
+and METAFlux's predicted biomass does not either (+0.21).
+
+**NCI-60 MetChange is one-dimensional as in LINCS:** PC1 87.7%, PR 1.30 (penalties 25.3), 8.8 after removing `g`.
+- Unlike HepG2, the mean GEM penalty explains only 14% of `g`.
+- GEM-only ranking barely helps: PR 1.72, the same axis (r 0.89), residuals correlating at 0.96.
+- `g` follows many core-metabolism penalties moderately, plus rank competition with "Isolated" GEM genes that
+  sit on no route.
+
+**Infrastructure from this work:**
+- **QARS1 was missing from the CellMiner expression.** CellMiner's old symbol `QARS` is ambiguous in HGNC;
+  `parse_NCI60_data.py` now resolves it.
+- **DepMap 26Q3 is parsed for 49 lines,** including the 13 mtDNA OXPHOS genes CellMiner lacks
+  (`parse_NCI60_depmap.py`).
+- **CellMiner and DepMap agree only moderately on how lines rank for a gene** (median r 0.53).
+- **`run_metaflux.py` reimplements METAFlux correctly but cannot make biomass on the repository's Human-GEM**
+  (tissue-specific enzymes in its biomass). The original R package, installed in `~/R/metaflux_lib`, is used
+  instead (`run_metaflux_R.R`).
 
 ## Facts about the method that constrain every result
 
@@ -206,8 +313,9 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
 
 **Added 2026-12-01 (report 13), ahead of the numbered list:**
 
-- **a. Is anything MMP-specific left in finding A?**
-  - Test the MMP-down vs inactive contrast stratified by timepoint × responsiveness.
+- **a. Is anything MMP-specific left in finding A?** *Answered 2026-12-01 (report 13 §20): no, beyond a post-hoc
+  adenylate lead. The bullets below remain as diagnostics of the noise floor, not as a rescue of A.*
+  - Test the MMP-down vs inactive contrast stratified by timepoint × responsiveness. *(Done, §20.)*
   - Run the one-sample tests against an empirical reference (non-responsive or DMSO-vs-DMSO perturbations)
     instead of zero.
   - Check whether the +0.31 offset at 6 h appears in DMSO-vs-DMSO comparisons. If it does, `z` needs
@@ -223,6 +331,83 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
   separate one-row fit). This is item 3 below made concrete. It also gives the proper residual arm, with
   p-values and therefore `tz_mean`.
 
+**Added 2026-12-01 (report 13 Part III):**
+
+- **i. THE DECISIVE ITEM: confirm finding B on unseen data.** Run the frozen specification (report 10 §11.4)
+  once, unchanged:
+  - the 28-drug rule, `dntp_endpoints` `all`, per-pair Spearman of differences, positive direction;
+  - aggregated by paired Wilcoxon against the complement, Jaccard ≥ 0.5 as the conservative form.
+
+  Use viability data the PRISM search never touched, and/or more cell lines with MetChange labels.
+
+  **Binding constraint:** each drug × cell needs a LINCS L1000 signature, since that is where the label comes
+  from. So only the nine LINCS core lines count, all of which have MetChange labels and a DepMap `ModelID`:
+  A375 ACH-000219, A549 ACH-000681, HA1E ACH-001310, HCC515 ACH-000872, HEPG2 ACH-000739, HT29 ACH-000552,
+  MCF7 ACH-000019, PC3 ACH-000090, VCAP ACH-000115. PRISM covered five; **HEPG2, VCAP and HCC515 would add
+  cell pairs the search never saw.** HA1E is immortalised kidney, not cancer, so it is unlikely to be screened.
+
+  **Candidate datasets, in order of preference** (coverage NOT yet checked; to look at 2026-12-02):
+  1. **GDSC1 / GDSC2** (Sanger; cancerrxgene.org, or the DepMap portal keyed by `ModelID`). About 1,000 cancer
+     lines, several hundred drugs including the classic antimetabolites (5-FU, gemcitabine, methotrexate,
+     cytarabine, pemetrexed...). Different institute, cell stocks, viability assay and curve fitting: **the
+     most independent replication available.**
+  2. **CTRP v2** (Broad CTD²; also on the DepMap portal). About 860 lines × 481 compounds, many
+     antimetabolites and metabolic probes. Independent measurements, but the same institute and a similar
+     cell-stock lineage as PRISM; adds different drugs.
+  3. **NCI-60 DTP GI50.** Tens of thousands of compounds, including the NCI antimetabolite collection.
+     Overlaps the labelled lines only in A549, HT29, MCF7 and PC3 (6 pairs); the bottleneck is how many
+     compounds have L1000 signatures.
+  4. **PRISM primary screen** (single dose, about 4,500 compounds; report 10 §10.4). Same cells and assay, so the
+     least independent, but it could add **drugs** outside the 28.
+
+  **What to count before running anything**, per dataset:
+  - which of the nine labelled lines it has;
+  - which of its drugs pass the frozen target rule (inhibited target in a Human-GEM
+    nucleotide/purine/pyrimidine/folate subsystem, excluding `^PDE|^TXNRD|^XDH|^GCK$|^HK1$|^EEF2$`);
+  - which of those have L1000 signatures in those lines. Name matching as for PRISM
+    (`build_prism_phenotype.py`).
+
+  Run only if there are clearly more than 10 cell pairs or new drugs, then run once, unchanged. A replication
+  gives a narrow but real claim; a failure leaves no evidence that GEM-derived labels reflect metabolic
+  biology.
+- **j. An absolute version of B:** `g`-removed limma labels (`limma_DE.R --regress_g`) for A375, A549, HT29,
+  MCF7 and PC3, so the uncentred statistics become interpretable for B as they did for MMP.
+- **k. Optional, after i: do penalty variants help? NCI-60 only.**
+  - **Variants:**
+    - (a) the **graded** mixture penalty (`make_penalties` has it, but `--pen_mode mixture` uses only
+      `saturating`, so it needs wiring);
+    - (b) **reaction-level** expression with OR = sum (isozymes add capacity), AND = min, then ranks across
+      reactions, instead of gene ranks assigned through the GPR (`create_penalties.py` and the reaction input
+      of `run_metchange_exe.py`);
+    - (c) both.
+  - **Criteria, fixed now:**
+    1. PR after removing `g` (current MetChange 8.8);
+    2. **stability across expression sources:** for the same metabolite and lines, the correlation of CellMiner-
+       vs DepMap-based predictions (METAFlux: 0.09). This is the most informative, as it needs no flux data;
+    3. the pre-registered per-metabolite flux test (low power).
+  - **Expectation: minor.**
+    - L1000 is quantile-normalised, so absolute ≈ rank on LINCS.
+    - Absolute penalties pass global shifts into `g`.
+    - Ranking within reactions resembles GEM-only ranking (PR 1.30 → 1.72 on NCI-60).
+    - METAFlux already combines OR = sum with near-absolute scaling and fails the same tests.
+
+    If no variant improves criterion 2 much above 0.09, the penalty is not the bottleneck.
+  - **Do not choose a variant on PRISM / MMP results.** B's confirmatory test (item i) uses the current rank
+    labels.
+
+**Added 2026-12-01 (report 13 Part II, NCI-60 fluxes):**
+
+- **e. A flux test with power: the original CORE data** (Jain et al. 2012). It has consumption/release for many
+  more metabolites in all 60 NCI-60 lines; MetChange (60 lines) and METAFlux (60 CellMiner, 49 DepMap) are
+  already computed for them. S5's 11 lines cannot rank the methods: even the expression-only null is flat.
+- **f. Decide the metabolic signature on the project's own task.** Compare METAFlux, MetChange and plain
+  expression on the drug phenotypes and target prediction, since NCI-60 gave no method an advantage.
+- **g. Rerun both NCI-60 MetChange runs** (`launch_metchange_bigjob_NCI60_CORE{,_rankGemOnly}.sh`) on the
+  QARS1-fixed expression, then the dimensionality and flux-notebook cells. Remove the `-c 1` line from the
+  original launcher: it overrides `--cpus-per-task=128`.
+- **h. Optional: a gene-shuffle null for METAFlux.** Shuffle genes within each line's profile and rerun. It shows
+  whether the paper's per-line statistic depends on expression at all; about 3 h of compute.
+
 1. **Is the MetChange residual complementary to expression, or a lossy summary of it?** Residual PR **6.36**
    against expression's **13.96** — ~6 dimensions of metabolite-specific information plus one global axis,
    against ~14 at gene level. Canonical correlation between the two residual matrices, or a
@@ -236,6 +421,10 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
    would lose the "metabolic genes sit high in the transcriptome" information (median penalty 0.376 → 0.5),
    so compare the two on a downstream task, not on dimensionality alone. Also check the `--threshold 2`
    ceiling does not introduce its own artefact: it would then force a different ~56 genes to penalty 1.
+   *NCI-60 done (2026-12-01, report 13 §13):* PR 1.30 → 1.72, the same axis (r 0.89), residuals almost
+   unchanged (0.96), so the level shift is not the binding mechanism there. The threshold ties put 4.85% of GEM
+   genes at penalty 1 in both rankings, so no new artefact. The HepG2 run is pending
+   (`launch_metchange_bigjob_HEPG2_rankGemOnly.sh`).
 3. **Remove the common axis before feature selection in the FNN path**, and supply it as one extra feature.
    Report 05 found top-100 selection is driven by metabolite scale, which is this axis, so selection is
    currently choosing on the common component (report 12 §8.2).
@@ -250,6 +439,10 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
    baseline, since exchange fluxes are its native output. Note report 12 weakens the *dimensionality*
    argument for switching: the collapse is understood, largely reversible, and leaves ~12-dimensional
    structure underneath.
+   *Done for NCI-60 (2026-12-01, report 13 §15–16):* the original METAFlux package shows no between-line
+   agreement with measured fluxes (CellMiner +0.084, DepMap +0.006), and its published validation is insensitive
+   to which line's expression is used. No advantage over MetChange on this dataset. Items e and f above decide
+   it.
 7. **Drop the dead medium-supplied features** — nine or more are scored by import alone and carry no
    information (identical values to six significant figures; report 12 §9).
 8. **Correct the wording of reports 08–10** wherever a direction is asserted from a relative statistic.
@@ -258,6 +451,9 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
    fixed.
 10. **The NCI-60 run** (report 11 §1–7), 25 metabolites, run both penalty ways since the absolute
    cross-cell-line case differs from the LINCS case.
+   *Done (2026-12-01, report 13 Part II):* both rankings, compared with S5 fluxes; null on the pre-registered
+   test. Only about 14 of the 25 metabolites can carry metabolite-specific signal. Rerun pending after the
+   QARS1 fix (item g).
 
 
 ## Reproducing any of this

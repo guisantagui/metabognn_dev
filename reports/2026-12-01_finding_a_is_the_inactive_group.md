@@ -6,6 +6,13 @@ Follows report 11 §10 and report 12. Two things are settled here, both on HepG2
    from the report 11 rerun show which group deviates.
 2. **Whether the global axis `g` is created by drugs.** This decides how to remove it before limma.
 
+**Part II (§11–§18), added the same day**, is a separate question: on the NCI-60 cell lines with measured
+exchange fluxes, does MetChange or METAFlux track metabolism? It also reviews METAFlux's own validation.
+
+**Part III (§19–§23), added the same day**, returns to the two phenotype findings:
+- the MMP energy-set contrasts on the `g`-removed limma labels, adjusted for timepoint and responsiveness;
+- an audit of finding B (PRISM proliferation ↔ nucleotides) with the checks that undid finding A.
+
 Sources: report 11 jobs 6428260 (Nov 27) and 6450351 (Nov 30); `onesample_results.tsv` and `set_results.tsv`
 in `results/mc_phenotype_assoc/HEPG2/attene_{mc_ref,prodavg,resid,expr_ref}/`; a perturbation-level
 stratification run ad hoc from `attene_mc_ref/set_member_values.npz`; and
@@ -272,3 +279,346 @@ noise, so removing it is justified. The decisions taken:
 | §3, §4 tables | `results/mc_phenotype_assoc/HEPG2/attene_{mc_ref,resid,prodavg}/{onesample,set}_results.tsv`, filtered to `tca_endpoints all_nohub`, groups `MMP_down` and `inactive` |
 | §3 `g` per drug, §5 stratification | ad hoc, from `attene_mc_ref/set_member_values.npz` (`colmean_z`) and `per_drug_scores.tsv`; not yet scripted |
 | §6 | `scripts/mc_phenotype_assoc/g_axis_source.py`, output `results/mc_phenotype_assoc/HEPG2/g_axis_source/g_axis_source.out`. Run with `srun -p interactive -c 8 --mem=64G` in the `metabolic_drug_repurposing` env, about 10 min |
+
+---
+
+# Part II — NCI-60: MetChange and METAFlux against measured exchange fluxes
+
+## 11. Verdict first
+
+**Neither MetChange nor METAFlux tracks how exchange fluxes differ between cell lines.** On the
+pre-registered test (per metabolite, across lines, with the lines permuted as a whole), every arm is null:
+- MetChange with `g` removed;
+- MetChange with GEM-only ranks;
+- METAFlux with CellMiner expression;
+- METAFlux with DepMap expression;
+- an expression-only producer-average null.
+
+The test is weak: 11 lines, null SD of the mean correlation about 0.10. So this rules out a strong
+between-line signal, not a weak one.
+
+**METAFlux's published NCI-60 validation does not test expression.** I reproduce its numbers:
+- overall pooled Spearman 0.70–0.75 (paper 0.74);
+- per cell line 0.71–0.74 (paper 0.7–0.8);
+- ornithine −0.58 with DepMap (paper about −0.5).
+
+But both statistics are unchanged when each line is given **another line's** predictions, or one average
+profile for every line. METAFlux's predicted exchange profile is about 95% the same in every line, fixed by the
+medium, the network and the biomass. The expression-dependent part changes almost completely between two
+RNA-seq datasets of the same lines (median r 0.09) and matches the measured differences with neither. The
+paper's own control is consistent with this: without the medium, the overall Spearman drops to 0.15.
+
+**One positive hint, exploratory:** MetChange's global axis `g` tracks measured growth rate across the 11 lines
+(Spearman −0.65, p 0.03): lines scored as globally cheaper to produce in grow faster. Expression's own mean axis
+does not (−0.15).
+
+## 12. Data and mapping
+
+- **Fluxes:** S5 of the Human1 paper (Robinson et al. 2020), 11 lines × 26 exchanges plus growth. The
+  values are themselves from Zielinski et al. 2017. Its Human1 ids map to Human-GEM through `reactions.tsv`
+  (`rxnHMR2ID`: `HMR_9135` → `MAR09135`; `biomass_human` → `MAR13082` through `rxnRetired`). Each exchange
+  carries one `[e]` metabolite, and all 26 are MetChange features (`data/validation/human1_nci60/s5_exchange_map.tsv`).
+- **Only about 14 of the 25 informative metabolites can carry metabolite-specific signal.** Nine essential amino
+  acids have identical MetChange profiles (pairwise r ≥ 0.9999), and choline and carnitine nearly so (0.995):
+  they are costed by import, so they move with `g` only. Folate is dead. The ones the network can produce are:
+  lactate, pyruvate, glucose, AKG, glycine, alanine, serine, ornithine, proline, glutamate, glutamine,
+  asparagine, aspartate and arginine.
+- **A mapping bug, fixed:** CellMiner still uses the old symbol `QARS`. HGNC lists it as a previous symbol of
+  both QARS1 and EPRS1, so the project mapping dropped it, and QARS1 (glutaminyl-tRNA synthetase) was missing
+  from `nci60_expr_ensembl.csv`.
+  - `parse_NCI60_data.py` now resolves ambiguous old symbols within the dataset: CellMiner also lists `EPRS`,
+    so its `QARS` is QARS1.
+  - QARS1 is the only GEM gene affected. The MetChange NCI-60 runs predate the fix and need rerunning.
+- **DepMap expression** (Public 26Q3, log2(TPM + 1), `parse_NCI60_depmap.py`):
+  - **Lines:** 49 of the 60 NCI-60 lines. NCI/ADR-RES and MDA-N are not DepMap models; nine more have no
+    RNA-seq. All 11 flux lines are present.
+  - **Genes:** DepMap includes the 13 mtDNA-encoded OXPHOS genes that CellMiner lacks.
+- **CellMiner and DepMap agree only moderately on how lines rank.**
+  - Per line, across genes, they agree well (median r 0.89). Per gene, across lines, only moderately (median
+    r 0.53).
+  - Three flux lines match their own counterpart poorly, after centring each gene: SR (r 0.21; DepMap's is
+    SR-786, CVCL_1711) and MDA-MB-231 (0.32); RPMI-8226 is closer to SR than to itself.
+
+## 13. NCI-60 MetChange is one-dimensional too
+
+`scripts/mc_phenotype_assoc/NCI60_CORE/nci60_dimensionality.py`, 60 lines (at most 59 dimensions):
+
+| matrix | PC1 | PR | eig@90% |
+|---|---|---|---|
+| expression, all genes | 15.0% | 19.9 | 41 |
+| rank penalties | 12.6% | 25.3 | 43 |
+| **MetChange** | **87.7%** | **1.30** | 2 |
+| MetChange minus `g` | 23.2% | 8.78 | 19 |
+| MetChange, GEM-only ranks | 75.7% | 1.72 | 5 |
+| iid Gaussian / features shuffled | 2.0% | 58.4 | 53 |
+
+- **`g` is PC1** (r −0.9999). Removing leukaemia lines leaves it unchanged.
+- **Unlike HepG2, the line's mean GEM penalty explains only 14% of `g`.** With GEM-only ranks it explains
+  0.3%, yet `g` keeps 76% of the variance and is the same axis (r 0.89 between the two rankings).
+- **Tissue explains `g` only at chance level** (14.8% vs ~14%). Colon lines sit at both extremes.
+- **Re-ranking mostly changes `g`, not the information underneath:** the `g` residuals of the two rankings
+  correlate at a median 0.96 per metabolite.
+- **`g` follows many penalties moderately, not a few strongly** (`nci60_g_gene_penalty.py`):
+  - 43 genes pass the family-wise threshold (|r| ≥ 0.52) with all-genes ranks, 17 with GEM-only ranks.
+  - Positive genes are core metabolism (ACO2, GPI, TECR, HSD17B10). Negative genes are mostly "Isolated" genes
+    with no reactions (ubiquitin ligases).
+  - It isn't hub genes (|r| vs number of reactions: −0.02) and it isn't one penalty component (best r 0.40).
+  - With GEM-only ranks, the mean penalty of the 398 "Isolated" genes tracks `g` at −0.57. Rank competition
+    with genes the LP never uses is part of the mechanism.
+
+These were computed before the QARS1 fix (one gene).
+
+## 14. MetChange vs measured fluxes
+
+Notebook `scripts/utilities/nci60_comp_mc_vs_fluxes.ipynb`. MetChange is a cost, so the prediction is
+r(cost, flux) < 0 for every metabolite in release-positive units. The primary statistic is the mean Spearman over
+the 14 producible metabolites, with one-sided permutation p over the 11 lines.
+
+| arm | mean r | p |
+|---|---|---|
+| MetChange, `g` removed | −0.062 | 0.25 |
+| MetChange GEM-only, `g` removed | −0.040 | 0.33 |
+| MetChange, `g` not removed | +0.022 | 0.65 |
+| expression producer average (predicted +) | −0.004 | 0.96 (two-sided) |
+
+- **Other cuts are null too:** the released metabolites alone, fluxes per unit growth, and the 55-pair sign
+  concordance (51.7% vs 49.8% null, p 0.30).
+- **`g` vs line-level properties (exploratory):**
+  - growth −0.65 (p 0.03; GEM-only −0.61, p 0.05);
+  - total uptake −0.54;
+  - glucose uptake −0.56;
+  - expression's mean axis only −0.15 against growth.
+
+## 15. METAFlux: implementation, and why the original package was used
+
+- **`scripts/metaflux/run_metaflux.py` matches the package's math**, checked line by line against
+  `calculate_score.R` and `optimization.R`:
+  - MRAS: gene / number of reactions, AND = min, OR = sum, per-sample max scaling;
+  - QP: ½‖v‖² − 10000·v_biomass, MRAS bounds, medium lower bound −1;
+  - the medium is qualitative, only reaction ids are used.
+
+  Its differences are an exact rescaling, exact solvers in place of OSQP at 1e-4, and GPRs of any depth.
+- **On the repository's newer Human-GEM, it makes no biomass in any NCI-60 line.**
+  - QARS1 (above) blocks protein synthesis. With it fixed, 32/60 lines make biomass with RPMI, 27/60 with the
+    paper's cell-line medium and 17/60 with human blood.
+  - The rest are blocked by this GEM version's biomass, which needs tissue-specific enzymes: CYP26 retinoid
+    hydroxylation (even with retinoate supplied), CYP24A1, the LDL pool, and citrulline → ornithine with the
+    paper's medium. An unexpressed enzyme closes its reaction.
+  - With the human-blood medium this GEM makes no biomass even ignoring expression.
+- **The original R package was therefore used** (KChen-lab/METAFlux, installed in `~/R/metaflux_lib`).
+  - It ships its own model (13,082 reactions, HMR ids), medium and solver.
+  - Gene coverage is 98.7% with CellMiner and 99.1% with DepMap.
+  - Every line makes biomass in both runs: 60/60 and 49/49.
+  - The paper's media are in `data/GEMs/gem_mediums/Human2-GEM/metaflux_{hams_medium,human_blood}.json`
+    (`build_metaflux_media.py`), mapped to Human-GEM ids for the Python version.
+
+## 16. METAFlux vs measured fluxes, and the paper's statistics
+
+METAFlux predicts the exchange fluxes directly, release-positive, so agreement is a positive r.
+
+**The paper's statistics, reproduced, with the controls that test whether they depend on expression:**
+
+| run | pooled | pooled, lines shuffled | per line, own prediction | per line, other lines' predictions | per line, one average profile |
+|---|---|---|---|---|---|
+| CellMiner | 0.702 | 0.702 | 0.739 | 0.725 | 0.761 |
+| DepMap | 0.705 | 0.690 | 0.709 | 0.723 | 0.752 |
+
+The wrong line's predictions do as well as the right one's, and one average profile does best. Why:
+- **Predicted profiles are nearly the same in every line.** Across the 26 exchanges, two lines' predicted
+  profiles correlate at a median 0.95.
+- **Metabolite identity explains 94% of the variance** of the within-line ranks.
+- **Direction (uptake vs release) is right in 85%** of entries, set by the medium.
+
+Expression does move predictions: the main fluxes vary 20–30% between lines, and 11 of 26 metabolites flip
+direction somewhere. But per-line and pooled statistics cannot see it.
+
+**The part that depends on expression is not reproducible and does not match the measured differences:**
+- **Same exchange, same 11 lines:** CellMiner- and DepMap-based predictions correlate at a median 0.09
+  (−0.26 to 0.80).
+- **Per metabolite, across lines (the paper's Fig. 2b):** the two expression sources agree at only 0.18.
+  - glycine −0.53 → +0.65;
+  - ornithine +0.16 → −0.58 (DepMap reproduces the paper);
+  - pyruvate +0.55 → −0.06.
+- **Pre-registered test:** CellMiner +0.084 (p 0.21, 14 producible) and +0.089 (all but folate); DepMap +0.006
+  (p 0.96 two-sided) and −0.056 (all 26).
+- **Predicted biomass vs measured growth:** +0.21 (p 0.54).
+
+**The design problem in the paper's validation.** Eleven cell lines in one medium have nearly the same exchange
+profile, so any prediction with the right overall shape scores well. The paper's own no-medium control (0.15)
+shows the medium, not expression, carries the agreement. Lines with genuinely different exchange profiles, or
+one line under perturbations that change its metabolism, would be needed to validate expression-to-flux.
+
+## 17. Consequences and open
+
+- **For the project:** METAFlux has no better evidence than MetChange for detecting metabolic change between
+  samples, which is the claim the tool needs. STATUS open item 6 (evaluate a reaction-centric method) is
+  answered for NCI-60: no advantage.
+- **The S5 test cannot decide either method.** Even the expression-only null is flat. Three things could:
+  1. **The original CORE data** (Jain et al. 2012): consumption/release for many more metabolites in all 60
+     lines, with MetChange and METAFlux already computed for 60 and 49 of them. This is the only route here
+     to a test with power.
+  2. **A downstream comparison on the project's own task:** METAFlux vs MetChange vs expression on the drug
+     phenotypes and target prediction.
+  3. **Optional, a gene-shuffle null for METAFlux:** shuffle genes within each line's profile and rerun. If
+     the per-line Spearman stays around 0.7, the paper's statistic is shown to be independent of expression,
+     not just insensitive to which line's expression is used. About 3 h of compute.
+- **Housekeeping:**
+  - rerun both NCI-60 MetChange runs on the QARS1-fixed expression;
+  - SOD2 was not matched in the DepMap METAFlux run, a symbol-fallback gap in `run_metaflux_R.R` (one
+    reaction).
+
+## 18. Reproducing (Part II)
+
+| result | how |
+|---|---|
+| §12 mapping | `scripts/utilities/nci60_comp_mc_vs_fluxes.ipynb` (first section); `scripts/mc_phenotype_assoc/NCI60_CORE/parse_NCI60_data.py` (CellMiner, run from the repo root; needs `xlrd`), `parse_NCI60_depmap.py` (DepMap + `Model.csv`) |
+| §13 | `scripts/mc_phenotype_assoc/NCI60_CORE/nci60_dimensionality.py`, `nci60_g_gene_penalty.py`; outputs in `results/mc_phenotype_assoc/NCI60_CORE/{dimensionality,dimensionality_gemonly,g_gene_penalty,g_gene_penalty_gemonly}/` (scratch) |
+| §14, §16 | `scripts/utilities/nci60_comp_mc_vs_fluxes.ipynb`, cells 9–33 |
+| §15 | `scripts/metaflux/run_metaflux_R.R` with `launch_metaflux_R_NCI60_CORE.sh` (CellMiner) and `launch_metaflux_R_NCI60_DepMap.sh`; outputs in `results/mc_phenotype_assoc/NCI60_CORE/metaflux_R{,_depmap}/`; media from `scripts/metaflux/build_metaflux_media.py` |
+
+---
+
+# Part III — The phenotype findings revisited: MMP on `g`-removed labels, and an audit of finding B
+
+## 19. Verdict first
+
+**Finding B survives every check that undid finding A.**
+- Random metabolite sets of the same size do not reproduce it: 0 of 1,000 reach the observed +0.291.
+- Neither the global axis `g` nor the size of the transcriptional response explains it: +0.27 with both
+  partialled out.
+- It remains post-hoc in its drug selection (report 10 §11.4) and rests on 5 cell lines, so it needs a fresh
+  confirmatory test with the specification fixed in advance. It is now the only result in the project that
+  stands.
+
+**MMP on the `g`-removed labels: no membrane-potential-specific shift in glycolysis or TCA.**
+- Against inactive drugs, both MMP directions make TCA endpoints, pyruvate and glycolysis endpoints easier to
+  produce, the same way. As in §3–§5, that separates inactive drugs from active ones.
+- MMP-down vs MMP-up differ only on adenylates and energy currency: harder to produce in MMP-up. That is a
+  post-hoc lead.
+- The pre-registered glycolysis prediction fails.
+
+## 20. MMP energy sets on the `g`-removed labels
+
+**Inputs and method.**
+- Labels: `labels/HEPG2/metchange/rank_gresid/`, from `limma_DE.R --regress_g` with `g` fitted per cell line
+  on all samples (report 13 §7). `g_qc.txt`: `g` explains 94.5% of the variance, r(PC1, `g`) −0.99999.
+- Association: `mc_phenotype_assoc.py` with contrasts MMP_down vs inactive, MMP_up vs inactive and MMP_down vs
+  MMP_up, on three arms (`attene_gresid_3way`, `attene_mc_ref_3way`, `attene_expr_ref_3way`).
+- Test: `mmp_energy_stratified.py` on 12 energy sets. Per perturbation:
+  `score ~ group + timepoint + log1p(n_sig_expr) + [n_sig_expr > 0]`.
+  - Weighted 1/(perturbations per drug), so every drug counts once.
+  - Responsiveness comes from the **expression** labels, not from the arm being tested.
+  - p-values from permuting group labels between drugs; BH q within each contrast.
+
+**Predictions recorded before the results** (in the session, before the job finished):
+- P1, glycolytic shift: glycolysis, glycolysis endpoints and pyruvate easier in MMP-down than in inactive
+  **and** than in MMP-up drugs.
+- P2, integrated stress response: amino-acid endpoints easier in MMP-down.
+- P3: the expression arm goes the same way.
+
+**`g`-removed arm** (adjusted difference in `z`, first group minus second; negative = easier to produce in the
+first group):
+
+| set | MMP-down − inactive | MMP-up − inactive | MMP-down − MMP-up |
+|---|---|---|---|
+| `tca_endpoints` | **−0.53** (q 0.004) | **−0.74** (q 0.002) | n.s. |
+| `tca` | **−0.43** (q 0.004) | −0.42 (q 0.016) | n.s. |
+| `pyruvate` | **−0.31** (q 0.007) | **−0.46** (q 0.002) | n.s. |
+| `glycolysis_endpoints` | −0.23 (q 0.037) | **−0.43** (q 0.003) | n.s. |
+| `adenylates` | n.s. | **+0.27** (q 0.002) | **−0.23** (q 0.041) |
+| `energy_currency` | +0.07 (q 0.035) | **+0.19** (q 0.002) | −0.11 (q 0.06; `tz_mean` q 0.025) |
+| `Δg` (global axis itself) | n.s. | **−0.17** (q 0.004) | n.s. (p 0.06) |
+
+`z`, `median_raw`, `sign_mean` and `tz_mean` agree in direction on every significant row. With `g` removed,
+the uncentred statistics are interpretable as absolute moves (§4).
+
+- **P1 fails as specified.** The shift against inactive drugs is equal or larger in MMP-up drugs, and MMP-down
+  vs MMP-up shows no difference in glycolysis, pyruvate or TCA. Adjusting for timepoint and expression
+  responsiveness does not remove the inactive group's deviation: the composition effect of §5 is not linear in
+  those covariates, or the inactive group differs in a way they do not capture.
+- **P2 fails:** amino-acid endpoints show no significant contrast.
+- **The one direction-specific difference is the ATP-related sets.** Adenylates and energy currency are harder
+  to produce in MMP-up than in MMP-down drugs. Many MMP-up compounds inhibit ATP synthase, which hyperpolarises
+  the membrane, so the direction is plausible. But the two sets overlap heavily, the effect is small, and
+  nothing predicted it, so it is a lead rather than a finding.
+
+**Expression arm** (GPR gene sets):
+- MMP-up vs inactive: central-carbon genes up (pyruvate +0.21, glycolysis +0.17, amino acid +0.15, TCA +0.16;
+  q ≤ 0.01).
+- MMP-down vs inactive: nothing at q < 0.1.
+- MMP-down vs MMP-up: TCA, glycolysis and pyruvate genes lower in MMP-down (q 0.018–0.024).
+
+**P3 fails, and the arms disagree on where the MMP directions separate:** expression on central-carbon genes,
+MetChange only on adenylates.
+
+**Reference arm** (labels without `g` removed): the uncentred statistics of MMP-down vs MMP-up move by about
++0.3 for every set alike. That is the global axis (§6), not anything set-specific, and it is why §20 relies on
+the `g`-removed arm.
+
+## 21. Finding B under the checks that undid finding A
+
+Finding B, frozen in report 10 §11.4:
+- **drugs:** the 28 PRISM compounds with an inhibited target in a Human-GEM
+  nucleotide/purine/pyrimidine/folate subsystem, excluding `^PDE|^TXNRD|^XDH|^GCK$|^HK1$|^EEF2$`;
+- **test:** per cell pair, Spearman across drugs of the between-cell difference in the `dntp_endpoints` (`all`)
+  score against the between-cell difference in PRISM AUC;
+- **reported:** +0.291, 10/10 pairs, complement −0.05; with expression partialled out +0.302 (report 10 §12).
+
+Finding A fell because its relative statistic was carried by something other than the named pathway: the
+reference group, the noise floor and the global axis. The equivalent threats for B are tested in
+`prism_b_audit.py`. It rebuilds every drug's score from the per-perturbation values in `set_member_values.npz`,
+which makes the random-set and global-axis tests possible, and selects the drugs with `prism_differential.py`'s
+own functions.
+
+| test | matched drugs (28), mean r | pairs > 0 | complement (641) |
+|---|---|---|---|
+| 0. reconstruction (reported +0.291) | **+0.291** | 10/10 | −0.050 |
+| 2a. `g` alone as the predictor | −0.031 | 5/10 | +0.006 |
+| 2b. `dntp_endpoints` partial on `g` | **+0.278** | 9/10 | −0.051 |
+| 3a. log1p(`n_sig`) alone | +0.053 | 6/10 | −0.020 |
+| 3b. `dntp_endpoints` partial on log1p(`n_sig`) | **+0.281** | 10/10 | −0.049 |
+| 3c. partial on both | **+0.268** | 9/10 | −0.050 |
+| 4. `sign_mean` (uncentred) | +0.025 | 5/10 | −0.004 |
+
+- **The reconstruction matches `per_drug_scores.tsv`** to 5×10⁻⁵ and reproduces every per-pair value.
+- **1. Random-set null:** 1,000 random sets of 12 metabolites, scored identically on the same 28 drugs.
+  - The median mean r is +0.006 (90th percentile +0.130, 99th +0.233); **none reach +0.291**.
+  - For matched minus complement, 1 in 1,000 reaches the observed +0.341. Random sets are positive about half
+    the time (52.9%), as a null should be.
+  - The pool is the 1,138 features stored in the npz (members of any curated set); the npz keeps no others.
+    That pool contains other nucleotide sets, which makes the null harder rather than easier.
+- **2. The global axis carries none of it.** `g` alone is flat, and partialling it out leaves +0.278. Unlike
+  §3–§4, the association is not a by-product of a global shift.
+- **3. Transcriptional response size carries none of it.** `n_sig` alone is +0.05, and the partial is +0.281.
+- **4. The `sign_mean` null is not evidence against.** On labels with `g` left in, the uncentred sign of almost
+  every metabolite follows `g`'s sign, so `sign_mean` cannot resolve a set-specific signal (§6, §20 reference
+  arm). The meaningful version is 2b, which holds. A direct absolute test needs `g`-removed limma labels for
+  A375, A549, HT29, MCF7 and PC3 (`limma_DE.R --regress_g`).
+
+## 22. What B now is, and what it is not
+
+**It is** a mechanism-matched association that:
+- holds against random metabolite sets;
+- holds against the global axis and against response size;
+- has a well-behaved complement;
+- carries information the matching gene set does not (report 10 §12);
+- has a coherent mechanism: antimetabolites → nucleotide endpoints → selective sensitivity.
+
+**It is not confirmatory.** Report 10 §11.4 stands:
+- the 28-drug set is the product of five successive narrowings, each chosen after seeing the previous result;
+- the 10 cell pairs share 5 cell lines and the same drugs, so every p-value is at its floor;
+- specificity cannot be tested in this library, which has essentially one metabolic drug class (report 10 §13).
+
+**The decisive next step** is the frozen specification, run once on data the search never touched: other
+viability screens (GDSC, CTRP) or more LINCS cell lines with MetChange labels. A replication would be a narrow
+but real claim to build on. A failure would leave the project with no evidence that GEM-derived labels reflect
+metabolic biology.
+
+## 23. Reproducing (Part III)
+
+| result | how |
+|---|---|
+| §20 association runs | `scripts/mc_phenotype_assoc/launch_mmp_energy_gresid.sh` (job 6455587): `fit_info_nsig.csv` for `rank_gresid`, then the three arms |
+| §20 adjusted contrasts | `scripts/mc_phenotype_assoc/mmp_energy_stratified.py` (job 6458223, launcher `logs/mmp_strat.sh`); outputs `results/mc_phenotype_assoc/HEPG2/mmp_energy/{gresid,mc_ref_3way,expr}_stratified.{tsv,out}` (scratch) |
+| §20 labels | `scripts/compute_labels/launch_limma_DE_HEPG2_mc_gresid.sh` (`limma_DE.R --regress_g`) |
+| §21 | `scripts/mc_phenotype_assoc/prism_b_audit.py --n-random 1000` (job 6458233, launcher `logs/prism_b_audit.sh`); outputs `results/mc_phenotype_assoc/cross_cell/prism_b_audit.tsv` and `prism_b_audit_random_null.tsv` (scratch) |
