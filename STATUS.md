@@ -1,3 +1,6 @@
+# Another dataset to look at: Tahoe-100M
+https://www.cell.com/cell/fulltext/S0092-8674(26)01008-1
+
 # Where this project is — synthesis, 2026-11-27
 
 This replaces five dated banners covering 2026-11-25 to 11-27. Their detail is in reports 09, 10 and 11;
@@ -33,6 +36,16 @@ unchanged.
 >   differ only on adenylates and energy currency, a post-hoc lead.
 > - **Feasibility of the metabolic premise now hinges on B's confirmatory test.** Every comparison with a
 >   direct measurement is null: Schuhknecht metabolomics (report 05) and NCI-60 fluxes (Part II).
+
+> **Update 2026-12-08 (report 14, reproducibility across RNA-seq sources).**
+> - **On the 49 NCI-60 lines with both CellMiner and DepMap RNA-seq, MetChange (`g` removed) agrees with
+>   itself across the two sources as well as gene expression does:** median per-feature Spearman 0.52–0.54
+>   against 0.51 for GEM genes.
+> - **METAFlux does not: 0.07**, with a third of reactions anti-correlated.
+> - So MetChange's NCI-60 flux null is not noise: it is a stable, cell-specific readout that did not match
+>   11 lines' fluxes.
+> - METAFlux is not viable for perturbation labels.
+> - Finding B rests on a stable measurement. Its confirmation on Tahoe-100M and GDSC (item i) is the next step.
 
 ## Two phases, and we are in the first
 
@@ -215,6 +228,8 @@ and METAFlux's predicted biomass does not either (+0.21).
 - **DepMap 26Q3 is parsed for 49 lines,** including the 13 mtDNA OXPHOS genes CellMiner lacks
   (`parse_NCI60_depmap.py`).
 - **CellMiner and DepMap agree only moderately on how lines rank for a gene** (median r 0.53).
+- **Reproducibility across the two sources (report 14):** MetChange with `g` removed agrees with itself as well
+  as expression does (0.52–0.54 vs 0.51); METAFlux does not (0.07).
 - **`run_metaflux.py` reimplements METAFlux correctly but cannot make biomass on the repository's Human-GEM**
   (tissue-specific enzymes in its biomass). The original R package, installed in `~/R/metaflux_lib`, is used
   instead (`run_metaflux_R.R`).
@@ -339,9 +354,24 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
   - aggregated by paired Wilcoxon against the complement, Jaccard ≥ 0.5 as the conservative form.
 
   Use viability data the PRISM search never touched, and/or more cell lines with MetChange labels.
+  **Decided 2026-12-08: Tahoe-100M and GDSC**, in that order.
 
-  **Binding constraint:** each drug × cell needs a LINCS L1000 signature, since that is where the label comes
-  from. So only the nine LINCS core lines count, all of which have MetChange labels and a DepMap `ModelID`:
+  **0. Tahoe-100M** (link at the top of this file; Cell 2026). About 50 cancer lines × about 1,100 drug-dose
+  conditions, single-cell RNA-seq **plus** proliferation / cytotoxicity / cell-cycle readouts from the same
+  experiment. It escapes the L1000 constraint below: MetChange labels are computed from Tahoe pseudobulk
+  (drug × line vs the same line's DMSO), so any of its ~50 lines counts, i.e. up to ~1,200 cell pairs instead
+  of 10. Every component is new: drugs, lines, platform and phenotype measurement. Before anything else:
+  - **does its drug panel contain enough drugs that pass the frozen target rule?** This decides whether it can
+    be used at all;
+  - the data format: is pseudobulk distributed, or must it be built from about 100 M cells;
+  - the compute: about one LINCS-scale MetChange run.
+
+  Freeze in advance how the AUC equivalent is taken from Tahoe's proliferation readout (e.g. growth relative to
+  the same line's DMSO, at the highest common dose), before seeing any result.
+
+  **For the L1000-based datasets below, the binding constraint:** each drug × cell needs a LINCS L1000
+  signature, since that is where the label comes from. So only the nine LINCS core lines count, all of which
+  have MetChange labels and a DepMap `ModelID`:
   A375 ACH-000219, A549 ACH-000681, HA1E ACH-001310, HCC515 ACH-000872, HEPG2 ACH-000739, HT29 ACH-000552,
   MCF7 ACH-000019, PC3 ACH-000090, VCAP ACH-000115. PRISM covered five; **HEPG2, VCAP and HCC515 would add
   cell pairs the search never saw.** HA1E is immortalised kidney, not cancer, so it is unlikely to be screened.
@@ -394,6 +424,9 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
     If no variant improves criterion 2 much above 0.09, the penalty is not the bottleneck.
   - **Do not choose a variant on PRISM / MMP results.** B's confirmatory test (item i) uses the current rank
     labels.
+  - *Criterion 2 measured for current MetChange, 2026-12-08 (report 14):* `g`-removed median 0.52 (all-genes
+    ranks) / 0.54 (GEM-only), already at the expression ceiling (0.51), so a variant has little room to improve
+    it. **Deprioritised.**
 
 **Added 2026-12-01 (report 13 Part II, NCI-60 fluxes):**
 
@@ -405,8 +438,48 @@ penalty question is settled — keep `rank` over all genes, remove the common ax
 - **g. Rerun both NCI-60 MetChange runs** (`launch_metchange_bigjob_NCI60_CORE{,_rankGemOnly}.sh`) on the
   QARS1-fixed expression, then the dimensionality and flux-notebook cells. Remove the `-c 1` line from the
   original launcher: it overrides `--cpus-per-task=128`.
+  *2026-12-08:* `-c 1` removed, and both runs relaunched on aion. When they finish, rerun
+  `launch_nci60_source_agreement.sh`, `nci60_dimensionality.py` and the notebook's MetChange cells. Also add the
+  DepMap MetChange runs (`rank_depmap`, `rank_gemonly_depmap`) to the flux notebook as arms; not done yet.
 - **h. Optional: a gene-shuffle null for METAFlux.** Shuffle genes within each line's profile and rerun. It shows
   whether the paper's per-line statistic depends on expression at all; about 3 h of compute.
+  *Deprioritised 2026-12-08:* report 14 shows METAFlux's output is not reproducible across RNA-seq sources, so
+  it is not a candidate signature whichever way this comes out.
+
+**Added 2026-12-08 (report 14): checks beyond finding B**, so validation does not rest on one phenotype.
+Each is independent of B's phenotype; pre-register the prediction before running.
+- **l. Positive control: LINCS genetic perturbations of metabolic enzymes** (`trt_sh` / `trt_xpr` / `trt_oe`).
+  This is §6.2b's "the one real label test", never started.
+  - Does knockdown of enzyme E read in MetChange as its products (and metabolites 1–2 reactions downstream)
+    becoming harder to produce, specifically compared with other knockdowns? Overexpression should read the
+    opposite way.
+  - It checks the method's own logic on exact ground truth, not biology. But a method that cannot see a direct
+    enzyme knockdown cannot be expected to see drug effects.
+  - **Circularity depends on the perturbation type and the target gene, so stratify 2 × 2:**
+    - **shRNA** degrades the target mRNA (LINCS validates knockdowns by that drop), so MetChange can read it
+      directly through the target's own penalty;
+    - **CRISPR knockout** leaves a transcript that is often still made and sequenced (indels, partial
+      nonsense-mediated decay), so MetChange can only see it through downstream transcriptional consequences;
+    - **L1000 measures only ~978 landmark genes**; most metabolic targets are inferred, and the inference rarely
+      reflects a direct knockdown.
+
+    So shRNA × landmark target is circular (a pipeline sanity check), and **CRISPR knockout × inferred target is
+    the cleanest test**. Report each cell separately, against the expression producer-average null.
+  - First step: count GEM enzymes with `trt_sh` / `trt_xpr` / `trt_oe` signatures per cell line in
+    `siginfo_beta`, split by landmark vs inferred target.
+- **m. On-target metabolic inhibitors, target-proximal metabolites** (§6.2b item 2). LINCS drugs whose target is
+  a GEM enzyme: DHFR (methotrexate), IMPDH (mycophenolate), DHODH (leflunomide / teriflunomide / brequinar),
+  HMGCR (statins), TYMS (pemetrexed / 5-FU).
+  - Is the target reaction's substrate/product neighbourhood the most affected region for each drug,
+    compared with other drugs, in any direction (block vs compensation)?
+  - It is a mechanism readout, not a phenotype, so it is independent of B's viability readout, although the
+    drug classes overlap.
+- **n. A second phenotype for B's mechanism, in Tahoe:** cell cycle. Antimetabolites arrest cells in S phase.
+  Does the between-line difference in the MetChange dNTP score also track the between-line difference in
+  S-phase arrest? It comes from the same dataset as item i, but is a different measurement from proliferation.
+- **o. The MMP adenylate lead (report 13 §20), as characterisation only:** do the MMP-up compounds that inhibit
+  ATP synthase carry the adenylate difference, against the other MMP-up compounds? Same data, so it cannot
+  confirm; it says whether the lead is mechanistically coherent.
 
 1. **Is the MetChange residual complementary to expression, or a lossy summary of it?** Residual PR **6.36**
    against expression's **13.96** — ~6 dimensions of metabolite-specific information plus one global axis,

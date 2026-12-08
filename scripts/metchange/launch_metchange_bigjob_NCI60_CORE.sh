@@ -8,7 +8,8 @@
 #SBATCH --mail-type=begin,end,fail
 #SBATCH --ntasks-per-node=1
 #SBATCH --mem=100GB
-#SBATCH -c 1
+#   (no "-c 1" here: -c is --cpus-per-task, so a later "-c 1" overrode the 128 above and the
+#    Nov 25 run got one core for 124 workers)
 #SBATCH --time=00-08:00:00
 #Define sdout path
 #SBATCH --output=MC_master_NCI60_CORE.out
