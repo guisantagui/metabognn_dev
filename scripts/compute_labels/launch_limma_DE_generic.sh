@@ -26,6 +26,12 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 project_dir="$1"
 cell="$2"
 workers="$3"
+# Optional 4th argument: "qc_pass" fits only wells with LINCS qc_pass == 1
+# (limma_DE.R --qc_pass_only); output in expr_qcpass/.
+qc_pass="${4:-}"
+# Optional 5th argument: perturbation set (drugs, crispr, shrna; default drugs)
+pert_set="${5:-drugs}"
+instinfo="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/instinfo_beta.txt"
 
 
 # Get paths
@@ -33,14 +39,22 @@ workers="$3"
 
 echo "Running limma of ${cell}."
 
-cell_mat_dir="${project_dir}/data/perturbation/lincs/cell_matrices/"
-out_dir="${project_dir}/results/labels/"
+cell_mat_dir="${project_dir}/data/perturbation/lincs/cell_matrices/${pert_set}/"
+out_dir="${project_dir}/results/labels/${pert_set}/"
 
 mkdir -p "$out_dir"
 
 expr="${cell_mat_dir}/${cell}/expr_ensembl.csv"
 mdat="${cell_mat_dir}/${cell}/mdat.csv"
 out_dir_cell="${out_dir}/${cell}/expr/"
+qc_flag=()
+if [[ "$qc_pass" == "qc_pass" ]]; then
+    qc_flag=(--qc_pass_only --instinfo "$instinfo")
+    out_dir_cell="${out_dir}/${cell}/expr_qcpass/"
+elif [[ -n "$qc_pass" ]]; then
+    echo "ERROR: 4th argument must be 'qc_pass' or empty, got '${qc_pass}'."
+    exit 1
+fi
 
 mkdir -p "$out_dir_cell"
 
@@ -51,6 +65,7 @@ Rscript limma_DE.R --expr "$expr" \
         --mdat "$mdat" \
         --workers "$workers" \
         --out_dir "$out_dir_cell" \
+        "${qc_flag[@]}" \
         || { echo "limma failed or stopped for ${cell}: resubmit to resume from checkpoints"; exit 1; }
 conda deactivate
 

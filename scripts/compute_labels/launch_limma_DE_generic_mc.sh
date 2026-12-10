@@ -30,10 +30,17 @@ medium_f="$6"
 # (limma_DE.R --regress_g) and writes to <penalty>_gresid/ (or expr_gresid/),
 # so the labels without it are not overwritten.
 regress_g="${7:-}"
+# Optional 8th argument: "qc_pass" fits only wells with LINCS qc_pass == 1
+# (limma_DE.R --qc_pass_only) and adds _qcpass to the output directory.
+qc_pass="${8:-}"
+# Optional 9th argument: perturbation set (drugs, crispr, shrna; default drugs),
+# the subdirectory of cell_matrices/, metChange/ and labels/.
+pert_set="${9:-drugs}"
+instinfo="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/instinfo_beta.txt"
 
 # Validate arguments
 if [[ $# -lt 4 ]]; then
-    echo "Usage: sbatch $0 project_dir cell workers mode [penalty] [medium_f] [regress_g]"
+    echo "Usage: sbatch $0 project_dir cell workers mode [penalty] [medium_f] [regress_g] [qc_pass] [pert_set]"
     exit 1
 fi
 
@@ -56,10 +63,10 @@ export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 
 echo "Running limma of ${cell}."
 
-mc_dir="${project_dir}/results/metChange/"
-cell_mat_dir="${project_dir}/data/perturbation/lincs/cell_matrices/"
+mc_dir="${project_dir}/results/metChange/${pert_set}/"
+cell_mat_dir="${project_dir}/data/perturbation/lincs/cell_matrices/${pert_set}/"
 mdat="${cell_mat_dir}/${cell}/mdat.csv"
-out_dir="${project_dir}/results/labels/"
+out_dir="${project_dir}/results/labels/${pert_set}/"
 mkdir -p "$out_dir"
 
 if [ "$mode" == "mc" ]; then
@@ -86,6 +93,16 @@ elif [[ -n "$regress_g" ]]; then
     exit 1
 fi
 
+qc_flag=()
+if [[ "$qc_pass" == "qc_pass" ]]; then
+    qc_flag=(--qc_pass_only --instinfo "$instinfo")
+    out_dir_cell="${out_dir_cell%/}_qcpass/"
+    echo "Fitting only QC-passing wells; output in ${out_dir_cell}"
+elif [[ -n "$qc_pass" ]]; then
+    echo "ERROR: 8th argument must be 'qc_pass' or empty, got '${qc_pass}'."
+    exit 1
+fi
+
 mkdir -p "$out_dir_cell"
 
 # Run limma
@@ -98,6 +115,7 @@ if [[ -f "$mdat" && -f "$expr" ]]; then
         --reader "$reader" \
         --out_dir "$out_dir_cell" \
         "${g_flag[@]}" \
+        "${qc_flag[@]}" \
         || { echo "limma failed or stopped for ${cell}: resubmit to resume from checkpoints"; exit 1; }
 else
     echo "ERROR: either '${mdat}' or '${expr}' don't exist."

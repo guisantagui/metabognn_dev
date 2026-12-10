@@ -23,12 +23,20 @@ set -euo pipefail
 
 micromamba activate metabolic_drug_repurposing
 
-cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv"
+# Optional 1st argument: perturbation set (drugs, crispr, shrna; default drugs).
+# Drugs use the core cell lines; the other sets the cell lines picked by
+# parse_lincs_data/launch_get_lincs_pertset.sh.
+pert_set="${1:-drugs}"
+if [[ "$pert_set" == "drugs" ]]; then
+    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv"
+else
+    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/selection/${pert_set}/cells.tsv"
+fi
 project_dir="/home/users/gsantamaria/projects/metabognn_dev/"
 project_dir_scratch="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
 penalty="rank"
 
-mc_dir="${project_dir_scratch}/results/metChange/"
+mc_dir="${project_dir_scratch}/results/metChange/${pert_set}/"
 overwrite=false
 
 # polars reads each CSV with all the cores of the task

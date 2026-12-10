@@ -28,12 +28,20 @@ export MAMBA_ROOT_PREFIX="/work/projects/car_t_methylome/software/micromamba"
 eval "$(micromamba shell hook --shell bash)"
 micromamba activate metabolic_drug_repurposing
 
-cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv"
+# Optional 1st argument: perturbation set (drugs, crispr, shrna; default drugs).
+# Drugs use the core cell lines; the other sets the cell lines picked by
+# parse_lincs_data/launch_get_lincs_pertset.sh.
+pert_set="${1:-drugs}"
+if [[ "$pert_set" == "drugs" ]]; then
+    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv"
+else
+    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/selection/${pert_set}/cells.tsv"
+fi
 project_dir="/home/users/gsantamaria/projects/metabognn_dev/"
 project_dir_scratch="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
 gem_f="${project_dir}/data/GEMs/Human-GEM/model/Human-GEM.xml"
 medium_f="${project_dir}/data/GEMs/gem_mediums/Human2-GEM/rpmi_medium.json"
-out_dir="${project_dir_scratch}/results/metChange/"
+out_dir="${project_dir_scratch}/results/metChange/"   # LP1 is shared by all sets
 
 # Computed once here, before the cell jobs start, so that they do not all race to write it
 max_fluxes_file="${out_dir}/lp1_fluxes.npy"
@@ -49,9 +57,10 @@ fi
 while IFS=$'\t' read -r cell; do
     echo "Launching ${cell} extraction..."
     sbatch \
-        --job-name="mc_master_${cell}_rankAll" \
-        --output="logs/mc_master_${cell}_rankAll.out" \
-        --error="logs/mc_master_${cell}_rankAll.err" \
+        --job-name="mc_master_${pert_set}_${cell}_rankAll" \
+        --output="logs/mc_master_${pert_set}_${cell}_rankAll.out" \
+        --error="logs/mc_master_${pert_set}_${cell}_rankAll.err" \
         launch_metchange_bigjob_generic.sh \
-        "$cell"
+        "$cell" \
+        "$pert_set"
 done < "$cell_file"

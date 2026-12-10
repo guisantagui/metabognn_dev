@@ -48,6 +48,16 @@ parser <- add_argument(parser = parser, arg = "--reader", default = "fread",
                        help = paste("How the matrix is read: fread (fast) or lines (line by line,",
                                     "for files that crash fread, e.g. ~150k columns of MetChange)."))
 
+parser <- add_argument(parser = parser, arg = "--qc_pass_only", flag = TRUE,
+                       help = paste("Fit only wells with LINCS qc_pass == 1 (blank/missing QC counts as failed),",
+                                    "and drop perturbation wells of batches left without controls (the rule of",
+                                    "parse_lincs_data/lincs_select.R). QC is read from the qc_pass column of --mdat,",
+                                    "or from --instinfo if --mdat has none. Expression columns not in the kept",
+                                    "metadata are ignored."))
+
+parser <- add_argument(parser = parser, arg = "--instinfo", default = NA,
+                       help = "LINCS2020 instinfo_beta.txt, for --qc_pass_only when --mdat has no qc_pass column")
+
 parser <- add_argument(parser = parser, arg = "--perts", default = NA,
                        help = "file with one perturbation per line: fit only these (e.g. to check a subset)")
 
@@ -63,6 +73,7 @@ out_dir <- parsed$out_dir
 reader <- parsed$reader
 if (!reader %in% c("fread", "lines")) stop("--reader must be fread or lines")
 regress_g <- isTRUE(parsed$regress_g)
+qc_pass_only <- isTRUE(parsed$qc_pass_only)
 
 if (!dir.exists(out_dir)) {
         dir.create(out_dir, recursive = TRUE)
@@ -154,6 +165,37 @@ invisible(gc())
 
 message(sprintf("Loading and parsing metadata from %s", mdat_f))
 mdat <- as.data.frame(fread(mdat_f, header = TRUE))
+
+# LINCS well QC (Ma'ayan's predicted profiles include wells that failed it).
+# Same rule as parse_lincs_data/lincs_select.R; with a metadata file already
+# extracted with --qc_pass_only this removes nothing.
+if (qc_pass_only) {
+    if (is.null(mdat$qc_pass) || all(is.na(mdat$qc_pass))) {
+        if (is.na(parsed$instinfo)) stop("--qc_pass_only: --mdat has no qc_pass column, give --instinfo")
+        message(sprintf("Reading qc_pass from %s", parsed$instinfo))
+        ii <- fread(parsed$instinfo, select = c("sample_id", "qc_pass"), colClasses = "character")
+        mdat$qc_pass <- ii$qc_pass[match(mdat$id, ii$sample_id)]
+        rm(ii)
+    }
+    qc <- as.character(mdat$qc_pass)
+    pass <- !is.na(qc) & qc == "1"
+    ctrl_batches <- unique(mdat$batch[pass & mdat$exper_group == "ctrl"])
+    keep <- pass & (mdat$exper_group == "ctrl" | mdat$batch %in% ctrl_batches)
+    qc_log <- c(sprintf("perturbation wells: %d, failing QC (or no QC flag): %d, in batches left without controls: %d",
+                        sum(mdat$exper_group != "ctrl"), sum(!pass & mdat$exper_group != "ctrl"),
+                        sum(pass & mdat$exper_group != "ctrl" & !keep)),
+                sprintf("control wells: %d, failing QC (or no QC flag): %d",
+                        sum(mdat$exper_group == "ctrl"), sum(!pass & mdat$exper_group == "ctrl")),
+                sprintf("kept: %d of %d wells", sum(keep), nrow(mdat)))
+    message(paste(c("--qc_pass_only:", qc_log), collapse = "\n  "))
+    writeLines(qc_log, file.path(out_dir, "qc_filter.txt"))
+    mdat <- mdat[keep, ]
+    if (!all(mdat$id %in% colnames(expr))) {
+        stop(sprintf("%d kept metadata ids are not expression columns", sum(!mdat$id %in% colnames(expr))))
+    }
+    expr <- expr[, mdat$id, drop = FALSE]
+    invisible(gc())
+}
 
 # Samples are selected below by metadata position, so the metadata rows must
 # follow the expression columns.
@@ -442,9 +484,10 @@ manifest <- list(perts = perts, genes = genes_all)
 # option existed still match runs without it; checkpoints of the other kind stop
 # the run instead of being mixed in.
 if (regress_g) manifest$regress_g <- TRUE
+if (qc_pass_only) manifest$qc_pass_only <- TRUE
 if (file.exists(manifest_f)) {
     if (!identical(readRDS(manifest_f), manifest)) {
-        stop(sprintf(paste("%s holds results for other perturbations or genes, or made with(out) --regress_g:",
+        stop(sprintf(paste("%s holds results for other perturbations or genes, or made with(out) --regress_g / --qc_pass_only:",
                            "delete it or use another --out_dir"), ckpt_dir))
     }
 } else {

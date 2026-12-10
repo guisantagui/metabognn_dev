@@ -14,6 +14,10 @@ if(!require("cmapR", quietly = T)) BiocManager::install("cmapR", update = F)
 library(cmapR)
 library(plotUtils)
 
+# Sample selection rule, shared with get_lincs_celllist.R
+script_dir <- dirname(normalizePath(sub("^--file=", "", grep("^--file=", commandArgs(FALSE), value = TRUE)[1])))
+source(file.path(script_dir, "lincs_select.R"))
+
 writeCsvFst <- function(df, file, rowNames = T, colNames = T){
         if(rowNames){
                 rn <- rownames(df)
@@ -53,6 +57,9 @@ parser <- add_argument(
                 "--cell",
                 "--ctrls_keep",
                 "--drugs",
+                "--instinfo",
+                "--qc_pass_only",
+                "--ctrl_pert_types",
                 "--out_dir"
         ),
         help = c(
@@ -60,10 +67,13 @@ parser <- add_argument(
                 "Perturbation GCTX file.",
                 "The cell type to be extracted.",
                 "Optional argument, one or more control types, separated by commas, to further filter the controls (e.g. DMSO,noPert)",
-                "Optional argument, a CSV file with drugs to be retained (instead of keeping all).",
+                "Optional argument, a CSV file (index + column pert) with the perturbations (pertname: drugs, or target genes for CRISPR/shRNA) to be retained (instead of keeping all).",
+                "Optional argument, LINCS2020 instinfo_beta.txt: adds its qc_pass column to mdat.csv (matched on sample_id = GCTX column id).",
+                "Keep only wells with qc_pass == 1 in --instinfo (perturbations and controls; wells with blank or missing QC are dropped too).",
+                "Optional, needs --instinfo: keep only controls of these instinfo pert_types, separated by commas (e.g. ctl_vector for CRISPR/shRNA, ctl_vehicle for drugs).",
                 "Output directory where placing the results."
         ),
-        flag = c(F, F, F, F, F, F)
+        flag = c(F, F, F, F, F, F, T, F, F)
 )
 
 parsed <- parse_args(parser)
@@ -75,7 +85,14 @@ gctxFile_ctrl <- parsed$gctx_ctrl
 cell <- parsed$cell
 drugs_f <- parsed$drugs
 ctrls_keep <- parsed$ctrls_keep
+instinfo_f <- parsed$instinfo
+qc_pass_only <- parsed$qc_pass_only
+ctrl_pert_types <- split_arg(parsed$ctrl_pert_types)
 out_dir <- parsed$out_dir
+
+if ((qc_pass_only || !is.null(ctrl_pert_types)) && is.na(instinfo_f)){
+        stop("--qc_pass_only and --ctrl_pert_types need --instinfo")
+}
 
 #gctxFile_pert <- "/scratch/users/gsantamaria/test_large_files/data/perturbation/lincs/cp_predicted_RNAseq_profiles.gctx"
 #gctxFile_ctrl <- "/scratch/users/gsantamaria/test_large_files/data/perturbation/lincs/ctl_predicted_RNAseq_profiles.gctx"
@@ -84,10 +101,7 @@ out_dir <- parsed$out_dir
 #drugs_f <- "/home/users/gsantamaria/projects/metabo_pert/data/LINCS/common_drugs_lincs_info.csv"
 #out_dir <- "/home/users/gsantamaria/projects/metabo_pert/data/LINCS"
 
-if (!is.na(ctrls_keep)){
-        # [[1]]: strsplit returns a list, which %in% would compare as one element
-        ctrls_keep <- strsplit(ctrls_keep, split = ",")[[1]]
-}
+ctrls_keep <- split_arg(ctrls_keep)
 
 
 # Load data
@@ -95,81 +109,36 @@ if (!is.na(ctrls_keep)){
 
 message("Loading perturbation metadata...")
 metDat_pert <- read_gctx_meta(gctxFile_pert, dim = "column")
-message("Done")
-
 message("Loading control metadata...")
 metDat_ctrl <- read_gctx_meta(gctxFile_ctrl, dim = "column")
-message("Loading control metadata...")
 
-# Filter data
+# Batch (as in Ma'ayan's data) and, with --instinfo, LINCS well QC and pert_type
+# (the Ma'ayan predicted profiles include wells that failed QC)
+ii <- if (is.na(instinfo_f)) NULL else load_instinfo(instinfo_f)
+metDat_pert$batch <- lincs_batch(metDat_pert$id)
+metDat_ctrl$batch <- lincs_batch(metDat_ctrl$id)
+metDat_pert <- annotate_instinfo(metDat_pert, ii)
+metDat_ctrl <- annotate_instinfo(metDat_ctrl, ii)
+rm(ii)
+
+# Filter data (rule in lincs_select.R, shared with get_lincs_celllist.R)
 ################################################################################
 
-# Perturbation
 if (!cell %in% metDat_pert$cell){
         stop(sprintf("Cell %s not found in the perturbation metadata.", cell))
 }
-bool_cell <- metDat_pert$cell == cell
 
+perts <- NULL
 if (!is.na(drugs_f)){
-        drugs_df <- read.csv(drugs_f, row.names = 1)
-        drugs <- drugs_df$pert
-        bool_drug <- metDat_pert$pertname %in% drugs
-}else{
-        bool_drug <- rep(TRUE, nrow(metDat_pert))
+        perts <- read.csv(drugs_f, row.names = 1)$pert
 }
 
-idxs_pert <- which(bool_cell & bool_drug)
-metDat_pert_filt <- metDat_pert[idxs_pert, ]
-
-# Add batch column, using same criteria as Ma'ayan
-metDat_pert_filt$batch <- sapply(
-        metDat_pert_filt$id,
-        function(x) paste(strsplit(x, split = '_')[[1]][1:3], collapse = '_')
-)
-
-
-# Controls
-
-# Add batch column to ctrl metadata too
-metDat_ctrl$batch <- sapply(
-        metDat_ctrl$id,
-        function(x) paste(strsplit(x, split = '_')[[1]][1:3], collapse = '_')
-)
-
-bool_batch <- metDat_ctrl$batch %in% metDat_pert_filt$batch
-
-if (!is.na(ctrls_keep)){
-        ctrls_keep_not_in_data <- ctrls_keep[!ctrls_keep %in% metDat_ctrl$pertname]
-        if (length(ctrls_keep_not_in_data) > 0){
-                ctrls_keep_not_in_data <- paste(ctrls_keep_not_in_data, collapse = ", ")
-                warning(
-                        sprintf(
-                                "%s not found in control metadata's pertname column. They won't be included in the output.",
-                                ctrls_keep_not_in_data),
-                        call. = FALSE
-                )
-        }
-        ctrls_keep_in_data <- ctrls_keep[ctrls_keep %in% metDat_ctrl$pertname]
-        if (length(ctrls_keep_in_data) == 0){
-                warning("No ctrls_keep was found in control metadata's pertname column. All controls will be kept.")
-                ctrls_keep_bool <- rep(TRUE, nrow(metDat_ctrl))
-        }else{
-                message(sprintf("Keeping only %s controls", paste(ctrls_keep_in_data, collapse = ", ")))
-                ctrls_keep_bool <- metDat_ctrl$pertname %in% ctrls_keep_in_data
-        }
-}else{
-        ctrls_keep_bool <- rep(TRUE, nrow(metDat_ctrl))
-}
-
-
-idxs_ctrl <- which(bool_batch & ctrls_keep_bool)
-
-# Perturbation samples of batches without (kept) controls are dropped here, from
-# the metadata, so their expression is never read.
-ctrl_batches_kept <- unique(metDat_ctrl$batch[idxs_ctrl])
-good <- metDat_pert_filt$batch %in% ctrl_batches_kept
-message(sprintf("%d perturbation samples in batches without controls removed", sum(!good)))
-idxs_pert <- idxs_pert[good]
+sel <- select_lincs_samples(metDat_pert, metDat_ctrl, cell = cell, perts = perts,
+                            ctrls_keep = ctrls_keep, ctrl_pert_types = ctrl_pert_types,
+                            qc_pass_only = qc_pass_only)
+message(paste(c(sprintf("Sample selection for %s:", cell), sel$log), collapse = "\n  "))
+idxs_pert <- sel$idx_pert
+idxs_ctrl <- sel$idx_ctrl
 
 gctx_pert_filt <- parse_gctx(gctxFile_pert, cid = idxs_pert)
 gctx_ctrl_filt <- parse_gctx(gctxFile_ctrl, cid = idxs_ctrl)
@@ -192,6 +161,8 @@ mdat_pert$batch <- sapply(
 )
 
 mdat_pert$exper_group <- "pert"
+mdat_pert$qc_pass <- metDat_pert$qc_pass[match(mdat_pert$id, metDat_pert$id)]
+mdat_pert$pert_type <- metDat_pert$pert_type[match(mdat_pert$id, metDat_pert$id)]
 
 mat_ctrl <- gctx_ctrl_filt@mat
 mdat_ctrl <- gctx_ctrl_filt@cdesc
@@ -205,6 +176,8 @@ mdat_ctrl$batch <- sapply(
         )
 )
 mdat_ctrl$exper_group <- "ctrl"
+mdat_ctrl$qc_pass <- metDat_ctrl$qc_pass[match(mdat_ctrl$id, metDat_ctrl$id)]
+mdat_ctrl$pert_type <- metDat_ctrl$pert_type[match(mdat_ctrl$id, metDat_ctrl$id)]
 
 pert_batches <- unique(mdat_pert$batch)
 ctrl_batches <- unique(mdat_ctrl$batch)

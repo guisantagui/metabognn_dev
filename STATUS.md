@@ -326,6 +326,24 @@ fix three things before using its output:
 Items 1 and 2 of the previous list are **done**: the chain test located the collapse at the LP, and the
 penalty question is settled — keep `rank` over all genes, remove the common axis post hoc (report 12).
 
+**Added 2026-12-10: LINCS QC was never applied, so all drug labels are refitted on QC-passing wells.**
+- Ma'ayan's CycleGAN profiles include the wells that fail LINCS QC (`instinfo_beta.txt` `qc_pass`), and our
+  pipeline never removed them. 15–39% of drug wells per line fail (A549 39%, HT29 35%, HCC515 15%);
+  364–12,802 perturbations per line rest only on failed wells. In HepG2, failed wells make up 55% of the 5% most
+  extreme `g` samples against 23% overall (Mann-Whitney p 1e-33), so QC failures feed `g`
+  (`scripts/compute_labels/qc_audit_lincs.py`; output `results/labels/qc_audit_lincs.tsv` on scratch).
+- **Fix: `limma_DE.R --qc_pass_only`** (`qc_pass` 8th argument of `launch_limma_DE_generic_mc.sh`, 4th of
+  `launch_limma_DE_generic.sh`; outputs `*_qcpass/`). MetChange is per well, so it is not rerun.
+  The same rule (`scripts/parse_lincs_data/lincs_select.R`) runs at extraction for new sets
+  (`get_lincs_exe.R --instinfo --qc_pass_only`), so limma removes nothing from those.
+- **Decided before seeing any result:** QC-filtered labels are primary for all new work (including i). B is
+  rechecked on QC-filtered PRISM labels as a robustness check and reported whichever way it goes.
+- **Layout:** per-cell directories are now under `drugs/`, `crispr/`, `shrna/` in `cell_matrices/`,
+  `metChange/` and `labels/`, with symlinks at the old drug paths (`data/LINCS/notes.md`).
+  CRISPR/shRNA (item l): `scripts/parse_lincs_data/launch_get_lincs_pertset.sh <crispr|shrna>` selects
+  cell lines and GEM target genes, then extracts and runs limma; MetChange with
+  `metchange_list_launcher.sh <set>`.
+
 **Added 2026-12-01 (report 13), ahead of the numbered list:**
 
 - **a. Is anything MMP-specific left in finding A?** *Answered 2026-12-01 (report 13 §20): no, beyond a post-hoc

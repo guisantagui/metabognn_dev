@@ -24,12 +24,35 @@ proj_dir="$7"
 overwrite="$8"
 run_limma="$9"
 limma_workers="${10}"
+# Optional arguments (for CRISPR / shRNA; drugs work as before without them):
+#  11 pert_set         drugs (default), crispr or shrna: subdirectory of
+#                      cell_matrices/ and labels/
+#  12 instinfo         LINCS2020 instinfo_beta.txt: keep only wells with
+#                      qc_pass == 1 (get_lincs_exe.R --qc_pass_only), and fit
+#                      limma with --qc_pass_only too (labels in expr_qcpass/)
+#  13 perts_f          CSV (index + column pert) of the perturbations to keep
+#                      (e.g. GEM target genes, from select_lincs_targets.py)
+#  14 ctrl_pert_types  control instinfo pert_types to keep (e.g. ctl_vector)
+pert_set="${11:-drugs}"
+instinfo="${12:-}"
+perts_f="${13:-}"
+ctrl_pert_types="${14:-}"
 
 
 # Setting up output directory
 ################################################################################
 
-out_dir="${proj_dir}/data/perturbation/lincs/cell_matrices/"
+out_dir="${proj_dir}/data/perturbation/lincs/cell_matrices/${pert_set}/"
+
+extra_args=()
+qc_pass=""
+if [[ -n "$instinfo" ]]; then
+    extra_args+=(--instinfo "$instinfo" --qc_pass_only)
+    qc_pass="qc_pass"
+fi
+[[ -n "$ctrls_keep" ]] && extra_args+=(--ctrls_keep "$ctrls_keep")
+[[ -n "$perts_f" ]] && extra_args+=(--drugs "$perts_f")
+[[ -n "$ctrl_pert_types" ]] && extra_args+=(--ctrl_pert_types "$ctrl_pert_types")
 
 out_dir_cell="${out_dir}/${cell}/"
 
@@ -47,7 +70,7 @@ if [[ ! -f "${out_dir_cell}/expr.csv" || $overwrite == true ]]; then
         --gctx_pert "$pert_file" \
         --gctx_ctrl "$ctrl_file" \
         --cell "$cell" \
-        --ctrls_keep "$ctrls_keep" \
+        "${extra_args[@]}" \
         --out_dir "$out_dir_cell" \
         || { echo "LINCS extraction failed for ${cell}"; exit 1; }
 else
@@ -82,9 +105,10 @@ fi
 
 # Compute DEGs with limma
 ################################################################################
-log2FC="${proj_dir}/results/labels/${cell}/expr/log2FC.csv"
-qvals="${proj_dir}/results/labels/${cell}/expr/qvals.csv"
-basal="${proj_dir}/results/labels/${cell}/expr/basal.csv"
+expr_dir="${proj_dir}/results/labels/${pert_set}/${cell}/expr${qc_pass:+_qcpass}"
+log2FC="${expr_dir}/log2FC.csv"
+qvals="${expr_dir}/qvals.csv"
+basal="${expr_dir}/basal.csv"
 if [[ "$run_limma" == true ]] && \
    [[ "$overwrite" == true || ! -f "$basal" || ! -f "$qvals" || ! -f "$log2FC" ]]; then
     cd ../compute_labels
@@ -92,13 +116,15 @@ if [[ "$run_limma" == true ]] && \
     mkdir -p "logs/"
 
     sbatch \
-        --job-name="limma_${cell}_expr" \
-        --output="logs/limma_${cell}_expr.out" \
-        --error="logs/limma_${cell}_expr.err" \
+        --job-name="limma_${pert_set}_${cell}_expr" \
+        --output="logs/limma_${pert_set}_${cell}_expr.out" \
+        --error="logs/limma_${pert_set}_${cell}_expr.err" \
         launch_limma_DE_generic.sh \
         "$proj_dir" \
         "$cell" \
-        "$limma_workers"
+        "$limma_workers" \
+        "$qc_pass" \
+        "$pert_set"
 else
     echo "Limma outputs already exist for ${cell}, or limma execution is disabled. Skipping."
 fi

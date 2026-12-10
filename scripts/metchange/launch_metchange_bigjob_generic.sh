@@ -28,18 +28,22 @@ eval "$(micromamba shell hook --shell bash)"
 micromamba activate metabolic_drug_repurposing
 
 cell="$1"
+# Optional 2nd argument: perturbation set (drugs, crispr, shrna; default drugs),
+# the subdirectory of cell_matrices/ and metChange/
+pert_set="${2:-drugs}"
 
 project_dir="/home/users/gsantamaria/projects/metabognn_dev/"
 project_dir_scratch="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
 #cell="A549"
 penalty="rank"
-cell_mat_dir="${project_dir_scratch}/data/perturbation/lincs/cell_matrices/"
+cell_mat_dir="${project_dir_scratch}/data/perturbation/lincs/cell_matrices/${pert_set}/"
 hgnc_f="${project_dir}/data/utilities/hgnc_complete_set.txt"
 input_type="penalty"
 batch_size=1000
 gem_f="${project_dir}/data/GEMs/Human-GEM/model/Human-GEM.xml"
 medium_f="${project_dir}/data/GEMs/gem_mediums/Human2-GEM/rpmi_medium.json"
-out_dir="${project_dir_scratch}/results/metChange/"
+mc_root="${project_dir_scratch}/results/metChange/"
+out_dir="${mc_root}/${pert_set}/"
 
 expr_f="${cell_mat_dir}/${cell}/expr_ensembl.csv"
 mdat_f="${cell_mat_dir}/${cell}/mdat.csv"
@@ -87,12 +91,13 @@ else
     echo "${n_found} batches in ${out_dir_expr} are up to date, skipping prepare_input_matrices.py."
 fi
 
-max_fluxes_file="${out_dir}/lp1_fluxes.npy"
+# LP1 depends only on the GEM and medium: one file for all perturbation sets
+max_fluxes_file="${mc_root}/lp1_fluxes.npy"
 
 if [ ! -f "$max_fluxes_file" ]; then
     python run_metchange_exe_lp1.py --medium "$medium_f" \
         --gem "$gem_f" \
-        --out_dir "$out_dir"
+        --out_dir "$mc_root"
 else
     echo "${max_fluxes_file} already exists."
 fi
