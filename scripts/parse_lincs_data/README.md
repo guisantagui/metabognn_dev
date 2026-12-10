@@ -1,4 +1,4 @@
-# parse_lincs_data: from LINCS profiles to per-cell matrices and labels
+# parse_lincs_data: from LINCS profiles to per-cell expression matrices
 
 This folder turns the Ma'ayan lab predicted RNA-seq profiles of LINCS L1000
 (CycleGAN, about 23,600 genes) into one expression matrix per cell line and
@@ -62,65 +62,51 @@ work.
 | `get_lincs_celllist.R` | counts, per cell line and perturbation, the wells that `get_lincs_exe.R` would extract (metadata only) |
 | `select_lincs_targets.py` | CRISPR/shRNA: maps target symbols to GEM genes (same mapping as the expression), tags each target landmark / inferred (`geneinfo_beta.txt`), and picks cell lines |
 | `expr_symb_to_ensembl.py`, `gene_id_mapping.py` | symbols to Ensembl ids (HGNC approved; previous/alias symbols only if unique; GEM overrides). Writes `expr_ensembl.csv` and `expr_ensembl_mapping.tsv` |
-| `launch_get_lincs_generic.sh` | one cell line: extraction, Ensembl conversion, then submits expression limma |
+| `launch_get_lincs_generic.sh` | one cell line: extraction, Ensembl conversion, then submits expression limma (`compute_labels/launch_limma_DE_generic.sh`) |
 | `launch_get_lincs_celllist.sh` | **drugs** master: one `launch_get_lincs_generic.sh` job per line of `data/LINCS/core_cell_lines.tsv` |
 | `launch_get_lincs_pertset.sh` | **crispr / shrna** master: selection, then one `launch_get_lincs_generic.sh` job per selected cell line |
 | `migrate_drugs_to_pertset.sh` | one-off move of the drug directories into `drugs/` (already run) |
 | `get_lincs_pert_info.R` | drug metadata from the `.gctx` |
 | `launch_get_lincs_exe_A549.sh` | old single-line launcher (old paths); kept for the record |
 
-## Drugs
+## Running the extraction
 
-Cell lines: `data/LINCS/core_cell_lines.tsv`. MetChange has been run on the
-first 9 of them.
+After extraction, MetChange is run with `scripts/metchange/` (see its
+README.md), and the labels are fitted with `scripts/compute_labels/` (see its
+README.md). `scripts/README.md` gives the order of the whole pipeline.
+
+### Drugs
+
+Cell lines: `data/LINCS/core_cell_lines.tsv`.
 
 ```bash
-# 1. Extraction + Ensembl conversion + expression limma
-#    (if the expression labels already exist, the cell line is skipped)
 cd scripts/parse_lincs_data
-sbatch launch_get_lincs_celllist.sh
+sbatch launch_get_lincs_celllist.sh     # one launch_get_lincs_generic.sh job per cell line
 ```
+
+This extracts, converts to Ensembl and submits expression limma. A cell line
+is skipped if its expression labels already exist.
 
 **The drug matrices were extracted without the QC filter.** They are kept as
-they are, because the MetChange runs were computed from them and MetChange is
-computed per well. QC is applied at the limma step instead. Do not re-extract
-the drugs with `--qc_pass_only`: `mdat.csv` would no longer match the MetChange
-matrices.
+they are, because the MetChange runs were computed from them; MetChange is
+computed per well. QC is applied at the limma step instead
+(`compute_labels/launch_limma_mc_celllist.sh drugs ...`, `qc_pass` by default).
+Do not re-extract the drugs with `--qc_pass_only`: `mdat.csv` would no longer
+match the MetChange matrices.
+
+### CRISPR and shRNA
 
 ```bash
-# 2. Expression labels on QC-passing wells (labels/drugs/<CELL>/expr_qcpass/)
-cd scripts/compute_labels
-proj=/scratch/users/gsantamaria/test_large_files/metabognn_dev
-while read -r cell; do
-    sbatch --job-name="limma_drugs_${cell}_expr_qcpass" \
-           --output="logs/limma_drugs_${cell}_expr_qcpass.out" \
-           --error="logs/limma_drugs_${cell}_expr_qcpass.err" \
-           launch_limma_DE_generic.sh "$proj" "$cell" 64 qc_pass drugs
-done < /home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv
-
-# 3. MetChange (rank penalties over all genes, RPMI medium), then concatenate
-cd scripts/metchange
-sbatch metchange_list_launcher.sh drugs
-sbatch --array=1-9 mc_res_concat_list_launcher.sh drugs
-
-# 4. MetChange labels: edit the top of launch_limma_mc_celllist.sh:
-#    pert_set="drugs", qc_pass="qc_pass", regress_g="regress_g" (or "" without g removal)
-cd scripts/compute_labels
-bash launch_limma_mc_celllist.sh
-```
-
-## CRISPR and shRNA
-
-```bash
-# 1. Selection + extraction + Ensembl conversion + expression limma (QC-passing wells)
 cd scripts/parse_lincs_data
 sbatch launch_get_lincs_pertset.sh crispr
 sbatch launch_get_lincs_pertset.sh shrna
-#    To write only the selection, add select_only:
-#    sbatch launch_get_lincs_pertset.sh crispr select_only
+# only the selection, no extraction:  sbatch launch_get_lincs_pertset.sh crispr select_only
 ```
 
-The selection is written to `data/LINCS/selection/<set>/`:
+This writes the selection to `data/LINCS/selection/<set>/`, then submits one
+job per selected cell line: extraction of the QC-passing wells of GEM-target
+knockdowns and their vector controls, Ensembl conversion, and expression limma
+on QC-passing wells (`labels/<set>/<CELL>/expr_qcpass/`).
 
 | file | content |
 |---|---|
@@ -138,29 +124,16 @@ Result on 2026-12-10:
 
 | | CRISPR | shRNA |
 |---|---|---|
+| wells failing QC | 129,569 of 414,816 | 156,140 of 453,175 |
 | cell lines | 10: U251MG, AGS, PC3, A549, YAPC, BICR6, HT29, A375, ES2, MCF7 | 11: VCAP, PC3, HT29, MCF7, A375, HA1E, HEPG2, A549, HCC515, NPC, ASC |
 | GEM targets per line | ~1,170–1,190 (MCF7 819) | 476–995 |
 | landmark targets per line | ~97 | ~220 |
 | wells per target | ~6 | ~10 |
 
-```bash
-# 2. MetChange, then concatenate (one array task per line of cells.tsv)
-cd scripts/metchange
-sbatch metchange_list_launcher.sh crispr
-n=$(wc -l < /home/users/gsantamaria/projects/metabognn_dev/data/LINCS/selection/crispr/cells.tsv)
-sbatch --array=1-${n} mc_res_concat_list_launcher.sh crispr
-#    (same for shrna)
-
-# 3. MetChange labels: edit the top of launch_limma_mc_celllist.sh:
-#    pert_set="crispr" (or "shrna"), qc_pass="qc_pass", regress_g as needed
-cd scripts/compute_labels
-bash launch_limma_mc_celllist.sh
-```
-
-For CRISPR and shRNA, `--qc_pass_only` in limma removes nothing, because the
-extraction already applied the rule. It is kept so that every label set goes
-through the same definition, and its `qc_filter.txt` confirms that 0 wells were
-removed.
+**Controls.** Every CRISPR batch has both vector controls (about 16
+non-targeting guides) and untreated wells. 99.96% of shRNA knockdown wells have
+a vector control in their batch at the same timepoint. Only `ctl_vector` is
+used, pooled across names, as DMSO is pooled across plates for drugs.
 
 ## Caveats
 

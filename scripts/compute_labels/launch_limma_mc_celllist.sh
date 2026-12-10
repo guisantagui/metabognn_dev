@@ -1,22 +1,68 @@
 #!/bin/bash
-pert_set="drugs"   # drugs, crispr or shrna (subdirectory of metChange/ and labels/)
-if [[ "$pert_set" == "drugs" ]]; then
-    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/core_cell_lines.tsv"
-else
-    cell_file="/home/users/gsantamaria/projects/metabognn_dev/data/LINCS/selection/${pert_set}/cells.tsv"
-fi
+# Submits one launch_limma_DE_generic_mc.sh job per cell line of a perturbation set.
+#
+# Usage (from scripts/compute_labels, on the login node):
+#   bash launch_limma_mc_celllist.sh <pert_set> [mode] [g] [qc] [penalty]
+#     pert_set  drugs | crispr | shrna
+#               cell lines: drugs -> data/LINCS/core_cell_lines.tsv,
+#               others -> data/LINCS/selection/<pert_set>/cells.tsv
+#     mode      mc (default; MetChange labels) | expr (expression labels)
+#     g         none (default) | regress_g  (remove the global axis g; output <...>_gresid/)
+#     qc        qc_pass (default; LINCS QC-passing wells only; output <...>_qcpass/) | all
+#     penalty   rank (default): MetChange input <penalty>_concat/
+# Examples:
+#   bash launch_limma_mc_celllist.sh drugs                     # labels/drugs/<CELL>/metchange/rank_qcpass/
+#   bash launch_limma_mc_celllist.sh drugs mc regress_g        # .../metchange/rank_gresid_qcpass/
+#   bash launch_limma_mc_celllist.sh crispr expr               # labels/crispr/<CELL>/expr_qcpass/
+# Cell lines whose input matrix does not exist (e.g. MetChange not run or not
+# concatenated) are skipped with a message, rather than submitted to fail.
+
+pert_set="${1:?usage: bash $0 <drugs|crispr|shrna> [mc|expr] [none|regress_g] [qc_pass|all] [penalty]}"
+mode="${2:-mc}"
+g="${3:-none}"
+qc="${4:-qc_pass}"
+penalty="${5:-rank}"
+
+project_dir="/home/users/gsantamaria/projects/metabognn_dev"
 proj_dir="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
 workers=64
-mode="mc"
-penalty="rank"
-regress_g=""   # "regress_g" to remove the global axis g (output in <penalty>_gresid/)
-qc_pass="qc_pass"   # "qc_pass" to fit only LINCS QC-passing wells (output in ..._qcpass/); "" for all wells
-medium="/home/users/gsantamaria/projects/metabo_pert/data/GEMs/gem_mediums/Human2-GEM/rpmi_medium.json"
+# only its name is used by the limma launcher (to find the MetChange matrix)
+medium="${project_dir}/data/GEMs/gem_mediums/Human2-GEM/rpmi_medium.json"
 
+case "$pert_set" in
+    drugs) cell_file="${project_dir}/data/LINCS/core_cell_lines.tsv" ;;
+    crispr|shrna) cell_file="${project_dir}/data/LINCS/selection/${pert_set}/cells.tsv" ;;
+    *) echo "ERROR: pert_set must be drugs, crispr or shrna, got '${pert_set}'"; exit 1 ;;
+esac
+case "$mode" in mc|expr) ;; *) echo "ERROR: mode must be mc or expr, got '${mode}'"; exit 1 ;; esac
+case "$g" in
+    none) regress_g="" ;;
+    regress_g) regress_g="regress_g" ;;
+    *) echo "ERROR: g must be none or regress_g, got '${g}'"; exit 1 ;;
+esac
+case "$qc" in
+    qc_pass) qc_pass="qc_pass" ;;
+    all) qc_pass="" ;;
+    *) echo "ERROR: qc must be qc_pass or all, got '${qc}'"; exit 1 ;;
+esac
+
+[[ -f "$cell_file" ]] || { echo "ERROR: ${cell_file} not found"; exit 1; }
 mkdir -p "logs/"
 
+medium_name=$(basename "${medium%.json}")
 while IFS=$'\t' read -r cell; do
+    [[ -z "$cell" ]] && continue
+    if [[ "$mode" == "mc" ]]; then
+        input="${proj_dir}/results/metChange/${pert_set}/${cell}/${penalty}_concat/expr_ensembl_${penalty}_metChange_${medium_name}_concat.csv"
+    else
+        input="${proj_dir}/data/perturbation/lincs/cell_matrices/${pert_set}/${cell}/expr_ensembl.csv"
+    fi
+    if [[ ! -f "$input" ]]; then
+        echo "${cell}: ${input} not found, skipped"
+        continue
+    fi
     job_name="limma_${pert_set}_${cell}_${mode}${regress_g:+_gresid}${qc_pass:+_qcpass}"
+    echo "Submitting ${job_name}"
     sbatch \
         --job-name="$job_name" \
         --output="logs/${job_name}.out" \
