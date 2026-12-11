@@ -15,7 +15,7 @@ folder.
 
 ```bash
 cd scripts/compute_labels
-bash launch_limma_mc_celllist.sh <pert_set> [mode] [g] [qc] [penalty]
+bash launch_limma_celllist.sh <pert_set> [mode] [g] [qc] [penalty] [cells]
 ```
 
 | argument | values | default |
@@ -25,6 +25,7 @@ bash launch_limma_mc_celllist.sh <pert_set> [mode] [g] [qc] [penalty]
 | `g` | `none`, `regress_g` (remove the global axis `g` before fitting) | `none` |
 | `qc` | `qc_pass` (LINCS QC-passing wells only), `all` | `qc_pass` |
 | `penalty` | MetChange penalty, i.e. the input `<penalty>_concat/` | `rank` |
+| `cells` | comma-separated cell lines of the list, to run only these (e.g. `A375,ASC`) | all |
 
 - **Cell lines:** `drugs` uses `data/LINCS/core_cell_lines.tsv`; `crispr` and
   `shrna` use `data/LINCS/selection/<pert_set>/cells.tsv`.
@@ -37,10 +38,11 @@ bash launch_limma_mc_celllist.sh <pert_set> [mode] [g] [qc] [penalty]
 Examples:
 
 ```bash
-bash launch_limma_mc_celllist.sh drugs                  # MetChange labels, QC-passing wells
-bash launch_limma_mc_celllist.sh drugs mc regress_g     # same, with g removed
-bash launch_limma_mc_celllist.sh drugs expr             # expression labels, QC-passing wells
-bash launch_limma_mc_celllist.sh crispr                 # after scripts/metchange for crispr
+bash launch_limma_celllist.sh drugs                  # MetChange labels, QC-passing wells
+bash launch_limma_celllist.sh drugs mc regress_g     # same, with g removed
+bash launch_limma_celllist.sh drugs expr             # expression labels, QC-passing wells
+bash launch_limma_celllist.sh crispr                 # after scripts/metchange for crispr
+bash launch_limma_celllist.sh shrna expr none qc_pass rank A375,ASC   # two cell lines only
 ```
 
 **Resuming:** each perturbation's fit is saved in `<out_dir>/checkpoints/`.
@@ -65,7 +67,7 @@ Each output directory contains:
 |---|---|
 | `log2FC.csv`, `pvals.csv`, `qvals.csv` | perturbation × feature |
 | `basal.csv` | control means |
-| `fit_info.csv` | per perturbation: wells, controls, batches, within-batch correlation |
+| `fit_info.csv` | per perturbation: wells, controls, batches, within-batch correlation. Perturbations with no matched controls or fewer than 3 wells (no residual df) get NA columns |
 | `reference_level.txt` | sign convention: treated − control |
 | `qc_filter.txt` | with `qc_pass`: wells removed, and why |
 | `g_labels.csv`, `g_params.csv`, `g_samples.csv`, `g_qc.txt` | with `regress_g`: `g` fitted as its own outcome, the per-feature slopes, per-well `g`, and the PC1 check |

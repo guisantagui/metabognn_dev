@@ -39,7 +39,7 @@ set are in the folder's own README.md:
 |---|---|---|
 | 1 | `parse_lincs_data/` | sample rule (QC, controls, batches); drugs, CRISPR and shRNA extraction; output layout |
 | 2 | `metchange/` | penalties, LP1/LP2, MetChange array, concatenation |
-| 3 | `compute_labels/` | `launch_limma_mc_celllist.sh <set> [mc\|expr] [none\|regress_g] [qc_pass\|all]`; output files |
+| 3 | `compute_labels/` | `launch_limma_celllist.sh <set> [mc\|expr] [none\|regress_g] [qc_pass\|all]`; output files |
 | 4 | `mc_phenotype_assoc/` | `REPRODUCING.md`: which script produces each number of reports 08 onwards |
 | 5 | `predict_targets/` | training runs and their shuffle controls |
 
@@ -53,14 +53,14 @@ cd $repo/scripts/metchange && sbatch metchange_list_launcher.sh crispr
 # when the MetChange arrays are done:
 sbatch --array=1-$(wc -l < $repo/data/LINCS/selection/crispr/cells.tsv) mc_res_concat_list_launcher.sh crispr
 # when the concatenation is done:
-cd $repo/scripts/compute_labels && bash launch_limma_mc_celllist.sh crispr mc regress_g
+cd $repo/scripts/compute_labels && bash launch_limma_celllist.sh crispr mc regress_g
 ```
 
 **Two rules that hold across the pipeline:**
 - **LINCS QC.** Only wells with `qc_pass == "1"` are used, because Ma'ayan's
   files include the failed wells. CRISPR and shRNA wells are filtered at
   extraction. The drug wells, extracted before this rule existed, are filtered
-  at limma (`qc_pass`, the default of `launch_limma_mc_celllist.sh`).
+  at limma (`qc_pass`, the default of `launch_limma_celllist.sh`).
 - **The common axis `g`.** The mean of the per-metabolite z-scores (equal to
   PC1) dominates MetChange and is mostly not drug-driven. It is removed at the
   limma step with `regress_g`. See report 12 and STATUS.

@@ -15,14 +15,31 @@ lincs_batch <- function(ids){
                function(x) paste(x[1:3], collapse = "_"), character(1))
 }
 
-# id -> qc_pass and pert_type from instinfo_beta.txt (character; "" -> NA)
+# id -> qc_pass, pert_type and timepoint ("96 h", the format of the GCTX
+# metadata) from instinfo_beta.txt (character; "" -> NA)
 load_instinfo <- function(instinfo_f){
-        message(sprintf("Loading QC flags and perturbation types from %s", instinfo_f))
-        ii <- data.table::fread(instinfo_f, select = c("sample_id", "qc_pass", "pert_type"),
+        message(sprintf("Loading QC flags, perturbation types and timepoints from %s", instinfo_f))
+        ii <- data.table::fread(instinfo_f, select = c("sample_id", "qc_pass", "pert_type",
+                                                       "pert_time", "pert_time_unit"),
                                 colClasses = "character")
         ii$qc_pass[ii$qc_pass == ""] <- NA_character_
-        data.frame(qc_pass = ii$qc_pass, pert_type = ii$pert_type,
+        tp <- ifelse(ii$pert_time == "" | is.na(ii$pert_time), NA_character_,
+                     paste(ii$pert_time, ii$pert_time_unit))
+        data.frame(qc_pass = ii$qc_pass, pert_type = ii$pert_type, timepoint = tp,
                    row.names = ii$sample_id, stringsAsFactors = FALSE)
+}
+
+# Wells without a timepoint in the Ma'ayan metadata ("nan"; e.g. 3,171 shRNA
+# wells) get the instinfo one. It is recorded in instinfo for all of them and
+# always equals the time in the plate name; without it they would form separate
+# "<name>_<dose>_nan" perturbations with only the controls that also lack it.
+fill_timepoint <- function(mdat, ii){
+        miss <- is.na(mdat$timepoint) | mdat$timepoint %in% c("nan", "NA", "")
+        if (!any(miss) || is.null(ii)) return(mdat)
+        tp <- ii$timepoint[match(mdat$id[miss], rownames(ii))]
+        message(sprintf("%d wells without timepoint: %d filled from instinfo", sum(miss), sum(!is.na(tp))))
+        mdat$timepoint[miss][!is.na(tp)] <- tp[!is.na(tp)]
+        mdat
 }
 
 annotate_instinfo <- function(mdat, ii){

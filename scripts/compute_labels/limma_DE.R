@@ -420,6 +420,11 @@ fit_one <- function(pert) {
     info <- list(n_samples = sum(sel), n_ctrl = sum(mdat_filt$exper_group == "ctrl"),
                  n_batches = length(unique(mdat_filt$batch)), correlation = NA_real_)
     if (length(unique(mdat_filt$perturbation)) < 2) return(list(out = NULL, info = info))
+    # Two coefficients (ctrl, pert): with 2 wells (1 treated, 1 control; e.g. small
+    # shRNA batches) no residual df is left and eBayes stops ("No finite residual
+    # standard deviations"). Such perturbations get NA columns, like those without
+    # controls, instead of failing the run.
+    if (info$n_samples < 3) return(list(out = NULL, info = info))
     dat_filt <- expr[, sel, drop = FALSE]
     # Controls are the reference level explicitly: with ~ perturbation the reference is whichever name sorts
     # first, which depends on the locale (en_US: "dacinostat_..." < "DMSO_..." < "vorinostat_..."), and
@@ -563,7 +568,7 @@ for (j in seq_along(perts)) {
     pvals[, j] <- res$out[, 3]
     qvals[, j] <- res$out[, 4]
 }
-message(sprintf("%d perturbations without matched controls (NA columns)",
+message(sprintf("%d perturbations without matched controls or with fewer than 3 wells (NA columns)",
                 sum(colSums(!is.na(log2FCs)) == 0)))
 
 write_table_fast(basal, f = file.path(out_dir, "basal.csv"))

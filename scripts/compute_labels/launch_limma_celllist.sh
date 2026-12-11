@@ -2,7 +2,7 @@
 # Submits one launch_limma_DE_generic_mc.sh job per cell line of a perturbation set.
 #
 # Usage (from scripts/compute_labels, on the login node):
-#   bash launch_limma_mc_celllist.sh <pert_set> [mode] [g] [qc] [penalty]
+#   bash launch_limma_celllist.sh <pert_set> [mode] [g] [qc] [penalty] [cells]
 #     pert_set  drugs | crispr | shrna
 #               cell lines: drugs -> data/LINCS/core_cell_lines.tsv,
 #               others -> data/LINCS/selection/<pert_set>/cells.tsv
@@ -10,18 +10,21 @@
 #     g         none (default) | regress_g  (remove the global axis g; output <...>_gresid/)
 #     qc        qc_pass (default; LINCS QC-passing wells only; output <...>_qcpass/) | all
 #     penalty   rank (default): MetChange input <penalty>_concat/
+#     cells     optional, comma-separated: only these cell lines of the list (e.g. A375,ASC)
 # Examples:
-#   bash launch_limma_mc_celllist.sh drugs                     # labels/drugs/<CELL>/metchange/rank_qcpass/
-#   bash launch_limma_mc_celllist.sh drugs mc regress_g        # .../metchange/rank_gresid_qcpass/
-#   bash launch_limma_mc_celllist.sh crispr expr               # labels/crispr/<CELL>/expr_qcpass/
+#   bash launch_limma_celllist.sh drugs                     # labels/drugs/<CELL>/metchange/rank_qcpass/
+#   bash launch_limma_celllist.sh drugs mc regress_g        # .../metchange/rank_gresid_qcpass/
+#   bash launch_limma_celllist.sh crispr expr               # labels/crispr/<CELL>/expr_qcpass/
+#   bash launch_limma_celllist.sh shrna expr none qc_pass rank A375,ASC   # two cell lines only
 # Cell lines whose input matrix does not exist (e.g. MetChange not run or not
 # concatenated) are skipped with a message, rather than submitted to fail.
 
-pert_set="${1:?usage: bash $0 <drugs|crispr|shrna> [mc|expr] [none|regress_g] [qc_pass|all] [penalty]}"
+pert_set="${1:?usage: bash $0 <drugs|crispr|shrna> [mc|expr] [none|regress_g] [qc_pass|all] [penalty] [cells]}"
 mode="${2:-mc}"
 g="${3:-none}"
 qc="${4:-qc_pass}"
 penalty="${5:-rank}"
+cells="${6:-}"
 
 project_dir="/home/users/gsantamaria/projects/metabognn_dev"
 proj_dir="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
@@ -47,11 +50,17 @@ case "$qc" in
 esac
 
 [[ -f "$cell_file" ]] || { echo "ERROR: ${cell_file} not found"; exit 1; }
+if [[ -n "$cells" ]]; then
+    for c in ${cells//,/ }; do
+        grep -qx "$c" <(cut -f1 "$cell_file") || { echo "ERROR: ${c} is not in ${cell_file}"; exit 1; }
+    done
+fi
 mkdir -p "logs/"
 
 medium_name=$(basename "${medium%.json}")
 while IFS=$'\t' read -r cell; do
     [[ -z "$cell" ]] && continue
+    [[ -n "$cells" && ",${cells}," != *",${cell},"* ]] && continue
     if [[ "$mode" == "mc" ]]; then
         input="${proj_dir}/results/metChange/${pert_set}/${cell}/${penalty}_concat/expr_ensembl_${penalty}_metChange_${medium_name}_concat.csv"
     else

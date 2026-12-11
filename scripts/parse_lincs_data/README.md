@@ -33,7 +33,13 @@ apply this rule:
    Drugs keep DMSO; CRISPR and shRNA keep `ctl_vector`. Untreated wells
    (`ctl_untrt`) are not used: they skip lentiviral infection and selection,
    so every knockdown would differ from them by the infection response.
-3. **Batches without controls:** drop the perturbation wells of any batch left
+3. **Timepoint:** wells without a timepoint in the Ma'ayan metadata (3,171
+   shRNA wells, some drug wells) get the `instinfo` `pert_time`, which always
+   equals the time in the plate name. Without it they form separate
+   `<name>_<dose>_nan` perturbations with very few controls. The shRNA
+   `mdat.csv` files extracted on 2026-12-10 were patched with
+   `fill_mdat_timepoint.py` (originals in `mdat_before_timepoint_fill.csv`).
+4. **Batches without controls:** drop the perturbation wells of any batch left
    without controls.
 
 limma then compares each perturbation with the controls of its own batches at
@@ -65,6 +71,7 @@ work.
 | `launch_get_lincs_generic.sh` | one cell line: extraction, Ensembl conversion, then submits expression limma (`compute_labels/launch_limma_DE_generic.sh`) |
 | `launch_get_lincs_celllist.sh` | **drugs** master: one `launch_get_lincs_generic.sh` job per line of `data/LINCS/core_cell_lines.tsv` |
 | `launch_get_lincs_pertset.sh` | **crispr / shrna** master: selection, then one `launch_get_lincs_generic.sh` job per selected cell line |
+| `fill_mdat_timepoint.py` | fills missing timepoints of already extracted `mdat.csv` files from `instinfo` (one-off, shRNA 2026-12-11) |
 | `migrate_drugs_to_pertset.sh` | one-off move of the drug directories into `drugs/` (already run) |
 | `get_lincs_pert_info.R` | drug metadata from the `.gctx` |
 | `launch_get_lincs_exe_A549.sh` | old single-line launcher (old paths); kept for the record |
@@ -90,7 +97,7 @@ is skipped if its expression labels already exist.
 **The drug matrices were extracted without the QC filter.** They are kept as
 they are, because the MetChange runs were computed from them; MetChange is
 computed per well. QC is applied at the limma step instead
-(`compute_labels/launch_limma_mc_celllist.sh drugs ...`, `qc_pass` by default).
+(`compute_labels/launch_limma_celllist.sh drugs ...`, `qc_pass` by default).
 Do not re-extract the drugs with `--qc_pass_only`: `mdat.csv` would no longer
 match the MetChange matrices.
 

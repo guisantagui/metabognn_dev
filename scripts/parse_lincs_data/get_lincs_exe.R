@@ -119,6 +119,8 @@ metDat_pert$batch <- lincs_batch(metDat_pert$id)
 metDat_ctrl$batch <- lincs_batch(metDat_ctrl$id)
 metDat_pert <- annotate_instinfo(metDat_pert, ii)
 metDat_ctrl <- annotate_instinfo(metDat_ctrl, ii)
+metDat_pert <- fill_timepoint(metDat_pert, ii)
+metDat_ctrl <- fill_timepoint(metDat_ctrl, ii)
 rm(ii)
 
 # Filter data (rule in lincs_select.R, shared with get_lincs_celllist.R)
@@ -163,6 +165,7 @@ mdat_pert$batch <- sapply(
 mdat_pert$exper_group <- "pert"
 mdat_pert$qc_pass <- metDat_pert$qc_pass[match(mdat_pert$id, metDat_pert$id)]
 mdat_pert$pert_type <- metDat_pert$pert_type[match(mdat_pert$id, metDat_pert$id)]
+mdat_pert$timepoint <- metDat_pert$timepoint[match(mdat_pert$id, metDat_pert$id)]
 
 mat_ctrl <- gctx_ctrl_filt@mat
 mdat_ctrl <- gctx_ctrl_filt@cdesc
@@ -178,6 +181,7 @@ mdat_ctrl$batch <- sapply(
 mdat_ctrl$exper_group <- "ctrl"
 mdat_ctrl$qc_pass <- metDat_ctrl$qc_pass[match(mdat_ctrl$id, metDat_ctrl$id)]
 mdat_ctrl$pert_type <- metDat_ctrl$pert_type[match(mdat_ctrl$id, metDat_ctrl$id)]
+mdat_ctrl$timepoint <- metDat_ctrl$timepoint[match(mdat_ctrl$id, metDat_ctrl$id)]
 
 pert_batches <- unique(mdat_pert$batch)
 ctrl_batches <- unique(mdat_ctrl$batch)

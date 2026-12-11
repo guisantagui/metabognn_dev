@@ -21,11 +21,49 @@ need Gurobi, loaded through `module load math/Gurobi/...`.
 ```bash
 cd scripts/metchange
 # 1. Penalties, batches, LP1 (once), then a MetChange array per cell line
-sbatch metchange_list_launcher.sh <pert_set>            # drugs | crispr | shrna
-# 2. When all array tasks are done: concatenate (one array task per cell line)
+sbatch -J metchange_master_<pert_set> \
+       -o logs/metchange_master_<pert_set>.out -e logs/metchange_master_<pert_set>.err \
+       metchange_list_launcher.sh <pert_set>            # drugs | crispr | shrna
+# 2. When ALL MetChange array tasks of the set are done: concatenate
+#    (one array task per line of the cell file; --array must cover them)
 n=$(wc -l < <cell file>)
-sbatch --array=1-${n} mc_res_concat_list_launcher.sh <pert_set>
+sbatch --array=1-${n} \
+       -o logs/mc_concat_<pert_set>_%a.out -e logs/mc_concat_<pert_set>_%a.err \
+       mc_res_concat_list_launcher.sh <pert_set>
 ```
+
+For the current sets:
+
+```bash
+sbatch --array=1-9  -o logs/mc_concat_drugs_%a.out  -e logs/mc_concat_drugs_%a.err  mc_res_concat_list_launcher.sh drugs
+sbatch --array=1-10 -o logs/mc_concat_crispr_%a.out -e logs/mc_concat_crispr_%a.err mc_res_concat_list_launcher.sh crispr
+sbatch --array=1-11 -o logs/mc_concat_shrna_%a.out  -e logs/mc_concat_shrna_%a.err  mc_res_concat_list_launcher.sh shrna
+# drugs, the 3 lines added later (YAPC, MDAMB231, U2OS) once their MetChange is done:
+sbatch --array=10-12 -o logs/mc_concat_drugs_%a.out -e logs/mc_concat_drugs_%a.err mc_res_concat_list_launcher.sh drugs
+```
+
+**Before concatenating:**
+- **Check that every array task of the cell line has finished.** The
+  concatenation merges whatever batch files are present, so a line
+  concatenated too early silently lacks wells.
+- **A cell line that already has a `*_concat.csv` is skipped.** Set
+  `overwrite=true` in the script to redo it.
+- **The output** is
+  `results/metChange/<pert_set>/<CELL>/rank_concat/expr_ensembl_rank_metChange_rpmi_medium_concat.csv`,
+  which is the input of `compute_labels/launch_limma_celllist.sh <pert_set>`
+  (mode `mc`).
+
+**Logs:** the scripts set fixed log names with `#SBATCH --output/--error`:
+- `metchange_list_launcher.sh` writes `logs/metchange_master.{out,err}`;
+- `mc_res_concat_list_launcher.sh` writes `logs/mc_concat_celllist_<task>.{out,err}`.
+
+Two sets submitted at the same time (for example `crispr` and `shrna`) would
+therefore overwrite each other's logs. Give each submission its own names, as
+above: `-J`, `-o` and `-e` on the command line override the `#SBATCH` lines.
+For the concatenation:
+`sbatch --array=1-${n} -o logs/mc_concat_<pert_set>_%a.out -e logs/mc_concat_<pert_set>_%a.err mc_res_concat_list_launcher.sh <pert_set>`.
+The per-cell jobs submitted by the master already include the set in their log
+names: `logs/mc_master_<pert_set>_<CELL>_rankAll.{out,err}`.
 
 **Cell file:** `drugs` uses `data/LINCS/core_cell_lines.tsv`, where MetChange
 has been run on the first 9 lines, hence `--array=1-9`. `crispr` and `shrna`
@@ -50,7 +88,7 @@ following:
 
 **Concatenation:** `mc_res_concat_list_launcher.sh` (`concat_mc_res.py`) writes
 `results/metChange/<pert_set>/<CELL>/rank_concat/expr_ensembl_rank_metChange_rpmi_medium_concat.csv`.
-That file is the input of `compute_labels/launch_limma_mc_celllist.sh <pert_set>`.
+That file is the input of `compute_labels/launch_limma_celllist.sh <pert_set>`.
 
 **Settings:**
 - penalty: `rank` over all genes;
