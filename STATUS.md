@@ -483,8 +483,104 @@ Each is independent of B's phenotype; pre-register the prediction before running
 
     So shRNA × landmark target is circular (a pipeline sanity check), and **CRISPR knockout × inferred target is
     the cleanest test**. Report each cell separately, against the expression producer-average null.
-  - First step: count GEM enzymes with `trt_sh` / `trt_xpr` / `trt_oe` signatures per cell line in
-    `siginfo_beta`, split by landmark vs inferred target.
+  - ~~First step: count GEM enzymes~~ *Done 2026-12-10/13:* labels computed for CRISPR (10 lines, ~1,170–1,190
+    GEM targets each, MCF7 820) and shRNA (11 lines, 246–1,373 targets), QC-passing wells, vector controls:
+    `results/labels/{crispr,shrna}/<CELL>/{expr_qcpass,metchange/rank_qcpass,metchange/rank_gresid_qcpass}/`
+    (`scripts/parse_lincs_data/README.md`). `trt_oe` not extracted (no overexpression set yet).
+
+  - **SPECIFICATION, fixed 2026-12-14 before any of it is computed. Changes after results are seen must be
+    recorded here as deviations, with the reason.**
+
+    **Question.** Does a knockout of enzyme E read, in MetChange, as a specific change in the metabolites E's
+    reactions produce, compared with other knockouts and with the metabolites of other enzymes? And does it beat
+    the same test on expression alone (producer average, no LP)?
+
+    **Primary stratum: CRISPR, non-landmark targets** (`feature_space` ≠ landmark in
+    `data/LINCS/selection/crispr/target_mapping.tsv`; about 1,090 targets per line). CRISPR leaves the transcript,
+    so MetChange cannot read the knockout through the target's own penalty. Landmark targets are excluded from the
+    primary because nonsense-mediated decay can lower their measured transcript, which would make the test
+    partly self-confirming. shRNA is computed with the same code but is never primary: it degrades the mRNA, so
+    a higher cost of the target's products is expected from the target's own penalty alone, with no
+    propagated effect.
+
+    **Labels.** Primary: `metchange/rank_gresid_qcpass/` (`g` removed). Sensitivity: `metchange/rank_qcpass/`.
+    Per perturbation and metabolite, z = sign(log2FC) · Φ⁻¹(1 − p/2) from `log2FC.csv` and `pvals.csv`
+    (the moderated t is not saved; this is equivalent up to its df). A higher MetChange cost means harder to
+    produce, so the expected sign for a loss of E is z > 0. Perturbations with NA columns (fewer than 3 wells or
+    no controls) are dropped.
+
+    **Target set S_E (hop 0).**
+    - Reactions: those whose GPR contains E (any role, AND or OR).
+    - Metabolites: the products of irreversible reactions, and both sides of reversible ones.
+    - Only metabolites among the 5,707 rows of the labels (producible in RPMI) count.
+    - Excluded metabolites are the network's exclusions for the FNN:
+      `scripts/build_network/build_network.py` `gem_exclusions(gem, formula_filter=True,
+      producer_only={ATP, NAD+, NADPH})`, i.e. CURRENCY, BOOKKEEPING, MACROMOLECULAR, lipid pools and the
+      formula filter. **ATP, NAD+ and NADPH are kept**, as in the network: they are mostly consumed
+      (87 / 158 / 148 producing reactions against ~450–800 for their partners), so as products they are
+      informative, and they matter for applications (e.g. compounds that boost NAD+ production). No other
+      exceptions.
+    - Matched by metabolite name across compartments, as in the network.
+    - Knockouts with |S_E| < 2 are dropped; the number dropped per line is reported.
+
+    **Statistic.** Per cell line, Z = knockouts × metabolites. Signed version on Z; unsigned version on |Z|.
+    - Double-centre the matrix: Z′ = Z − row mean − column mean + grand mean. Removing the row mean takes out a
+      knockout that shifts every metabolite. Removing the column mean takes out metabolites that move under any
+      knockout.
+    - D_line = mean over knockouts E of mean(Z′[E, S_E]).
+    - Pooled D = mean of D_line over the 10 lines.
+
+    **Null.** Permute the assignment of target sets to knockouts within each line (all lines permuted together
+    for the pooled statistic), 10,000 permutations. This keeps the real set sizes, set overlaps and each
+    knockout's overall effect. p is one-sided (greater) for both the signed and the unsigned statistic.
+
+    **Two primary tests:** pooled signed D and pooled unsigned D, each at α = 0.025 (Bonferroni).
+    Interpretation, fixed now:
+
+    | signed | unsigned | reading |
+    |---|---|---|
+    | positive | positive | products harder to produce, as expected |
+    | negative | positive | specific but compensatory: the cell upregulates the pathway (feedback) |
+    | ~0 | positive | specific, mixed direction across knockouts |
+    | ~0 | ~0 | MetChange does not see enzyme knockouts in this stratum |
+
+    The CRISPR transcript is unchanged, so a compensatory reading is plausible and is a finding, not a failure.
+
+    **Comparator: does the LP add anything?** The same test on producer-average expression labels for the same
+    knockouts. Producer average: per metabolite, the mean expression log2FC of the genes of its producing
+    reactions (`scripts/mc_phenotype_assoc/build_derived_labels.py --mode producer_average`, to be
+    generalised to `crispr`/`shrna` and computed from `expr_qcpass/`). It is converted to z the same way from
+    its p values if available; otherwise both arms use their rank-normalised log2FC. The difference
+    D_MetChange − D_producer is tested under the same permutations (paired), one-sided, and only for the primary
+    statistic(s) that pass.
+
+    **Secondary, reported whatever the primaries show (no multiple-testing claim):**
+    - per cell line D, signed and unsigned;
+    - the descriptive per-knockout ranks: the rank of E's own set within E's row, and the rank of E within
+      S_E's column;
+    - hop 1–2: metabolites produced by reactions that consume a hop-0 metabolite (one and two steps),
+      excluding hop 0 and never traversing an excluded or producer-only metabolite (ATP, NAD+, NADPH are
+      terminal, as in the network);
+    - CRISPR landmark targets;
+    - all four shRNA strata (landmark / non-landmark × hop 0 / hop 1–2);
+    - raw labels (`rank_qcpass`);
+    - transport reactions excluded from S_E;
+    - **GPR visibility (mainly shRNA).** MetChange takes the maximum penalty over AND (complex) and the minimum
+      over OR (isozymes) (`run_metchange_exe.py` `compile_gpr`). From each line's control wells (median gene
+      penalty), classify each knockout as:
+      - **sole catalyst / subunit:** some reaction's penalty must rise when E's penalty rises;
+      - **dominant isozyme:** E is the minimum of an OR in controls;
+      - **minor isozyme:** no reaction penalty changes.
+      For shRNA the effect should be ordered sole ≥ dominant > minor ≈ 0. For CRISPR it is reported
+      descriptively, because the target's penalty is not expected to change.
+    - Knockdown efficacy: the target's own expression log2FC (`expr_qcpass/`), and the effect stratified by it
+      (shRNA landmark: the knockdown should be visible in the target's own measured transcript).
+
+    **Not done:** individual knockout "hits" as evidence (about 6 wells per CRISPR target). Individual enzymes
+    are only looked at after the primaries, to describe which pathways are recovered.
+
+    **Code:** to be written in `scripts/mc_phenotype_assoc/genetic_positive_control/` (sets, visibility,
+    producer average, test), with results in `results/mc_phenotype_assoc/genetic_positive_control/` and a report.
 - **m. On-target metabolic inhibitors, target-proximal metabolites** (§6.2b item 2). LINCS drugs whose target is
   a GEM enzyme: DHFR (methotrexate), IMPDH (mycophenolate), DHODH (leflunomide / teriflunomide / brequinar),
   HMGCR (statins), TYMS (pemetrexed / 5-FU).
