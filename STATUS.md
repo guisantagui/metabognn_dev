@@ -501,7 +501,7 @@ Each is independent of B's phenotype; pre-register the prediction before running
     primary because nonsense-mediated decay can lower their measured transcript, which would make the test
     partly self-confirming. shRNA is computed with the same code but is never primary: it degrades the mRNA, so
     a higher cost of the target's products is expected from the target's own penalty alone, with no
-    propagated effect.
+    propagated effect. Its non-landmark stratum is, however, the pre-declared replication cohort (below).
 
     **Labels.** Primary: `metchange/rank_gresid_qcpass/` (`g` removed). Sensitivity: `metchange/rank_qcpass/`.
     Per perturbation and metabolite, z = sign(log2FC) · Φ⁻¹(1 − p/2) from `log2FC.csv` and `pvals.csv`
@@ -546,6 +546,25 @@ Each is independent of B's phenotype; pre-register the prediction before running
 
     The CRISPR transcript is unchanged, so a compensatory reading is plausible and is a finding, not a failure.
 
+    **Replication cohort (added 2026-12-14, after the landmark check below and before any MetChange test):
+    shRNA, non-landmark targets, hop 0.** `feature_space` ≠ landmark in
+    `data/LINCS/selection/shrna/target_mapping.tsv`, 11 lines. Same labels (`rank_gresid_qcpass`), same S_E
+    rules, same double-centring, statistic and permutation null (10,000, within line). Reason: in the landmark
+    check the shRNA non-landmark targets' own transcript barely moved (median pct 0.49, log2FC −0.013), so the
+    self-confirming route through the target's own penalty is weak there, and shRNA is a second, independent
+    perturbation method.
+    - Tested only for the primary statistic(s) that pass in CRISPR, one-sided in the direction observed in
+      CRISPR, at α = 0.05 each. Replicated = p < 0.05 in the same direction.
+    - If no CRISPR primary passes, both statistics are still computed and reported descriptively, with no
+      replication claim.
+    - Sensitivity (reported, not tested): the same after dropping knockdowns whose own target is
+      significantly down (q < 0.05, log2FC < 0 in `expr_qcpass/`), which removes what remains of the
+      self-confirming route.
+    - Caveats: same L1000 platform and pipeline; 5 cell lines are shared with CRISPR (PC3, A549, HT29, A375,
+      MCF7), so it replicates the method, not the cell panel. Hairpins against one gene are pooled, so
+      off-target hairpin effects add noise.
+    - The producer-average comparator is computed for it as well and reported descriptively.
+
     **Comparator: does the LP add anything?** The same test on producer-average expression labels for the same
     knockouts. Producer average: per metabolite, the mean expression log2FC of the genes of its producing
     reactions (`scripts/mc_phenotype_assoc/build_derived_labels.py --mode producer_average`, to be
@@ -562,7 +581,8 @@ Each is independent of B's phenotype; pre-register the prediction before running
       excluding hop 0 and never traversing an excluded or producer-only metabolite (ATP, NAD+, NADPH are
       terminal, as in the network);
     - CRISPR landmark targets;
-    - all four shRNA strata (landmark / non-landmark × hop 0 / hop 1–2);
+    - the other shRNA strata (landmark × hop 0 / hop 1–2; non-landmark × hop 1–2); non-landmark × hop 0 is
+      the replication cohort above;
     - raw labels (`rank_qcpass`);
     - transport reactions excluded from S_E;
     - **GPR visibility (mainly shRNA).** MetChange takes the maximum penalty over AND (complex) and the minimum
@@ -579,8 +599,24 @@ Each is independent of B's phenotype; pre-register the prediction before running
     **Not done:** individual knockout "hits" as evidence (about 6 wells per CRISPR target). Individual enzymes
     are only looked at after the primaries, to describe which pathways are recovered.
 
-    **Code:** to be written in `scripts/mc_phenotype_assoc/genetic_positive_control/` (sets, visibility,
-    producer average, test), with results in `results/mc_phenotype_assoc/genetic_positive_control/` and a report.
+    **Check of the landmark exclusion, done 2026-12-14 (expression labels only, before any MetChange test;
+    `target_efficacy.py`, results `results/mc_genepert_assoc/target_efficacy/`).** Where the target's own
+    log2FC falls among its log2FC under the line's other knockdowns (pct, 0.5 = no effect):
+    - CRISPR landmark targets (n = 968): the transcript drops specifically, though weakly. Median pct 0.37,
+      median log2FC −0.033, 3.2% significantly down; Wilcoxon p 2e-24; lower than every non-landmark space
+      (Mann-Whitney p ≤ 5e-12).
+    - CRISPR non-landmark targets (n ≈ 10,250): nothing. Median pct 0.50, median log2FC 0.000, 0.1–0.7%
+      significantly down.
+    - shRNA landmark (n = 2,716): median pct 0.41, median log2FC −0.055, 5.7% significantly down
+      (p 6e-27). shRNA non-landmark: nothing beyond best inferred (median pct 0.49, log2FC −0.013, p 0.11).
+    **The exclusion stands.** Also noted: even for shRNA landmark targets the drop is small after pooling
+    hairpins, and the non-landmark shRNA targets barely move. So shRNA × non-landmark is much less
+    self-confirming than assumed. Decision (2026-12-14, user): the primary is unchanged; shRNA
+    non-landmark × hop 0 is added as the pre-declared replication cohort (see above).
+
+    **Code:** `scripts/mc_genepert_assoc/` (sets, visibility, producer average, test), with results in
+    `results/mc_genepert_assoc/` on scratch and a report. First script: `target_efficacy.py` (does the
+    knockdown lower its own target's transcript, by L1000 feature space; checks the landmark exclusion above).
 - **m. On-target metabolic inhibitors, target-proximal metabolites** (§6.2b item 2). LINCS drugs whose target is
   a GEM enzyme: DHFR (methotrexate), IMPDH (mycophenolate), DHODH (leflunomide / teriflunomide / brequinar),
   HMGCR (statins), TYMS (pemetrexed / 5-FU).
