@@ -44,8 +44,8 @@ if [[ $# -lt 4 ]]; then
     exit 1
 fi
 
-if [[ "$mode" == "mc" && ( -z "$penalty" || -z "$medium_f" ) ]]; then
-    echo "ERROR: mode 'mc' requires penalty and medium_f."
+if [[ ( "$mode" == "mc" && ( -z "$penalty" || -z "$medium_f" ) ) || ( "$mode" == "prodavg" && -z "$penalty" ) ]]; then
+    echo "ERROR: mode 'mc' requires penalty and medium_f; mode 'prodavg' requires penalty."
     exit 1
 fi
 
@@ -74,12 +74,18 @@ if [ "$mode" == "mc" ]; then
     expr="${mc_dir}/${cell}/${penalty}_concat/expr_ensembl_${penalty}_metChange_${medium}_concat.csv"
     out_dir_cell="${out_dir}/${cell}/metchange/${penalty}/"
     reader="lines"   # fread segfaults on the MetChange matrix (~150k columns)
+elif [ "$mode" == "prodavg" ]; then
+    # No-LP baseline: per-well mean of the producer genes' penalties
+    # (scripts/mc_genepert_assoc/build_producer_average.py)
+    expr="${project_dir}/results/producer_average/${pert_set}/${cell}/${penalty}_concat/producer_average_${penalty}_concat.csv"
+    out_dir_cell="${out_dir}/${cell}/prodavg/${penalty}/"
+    reader="lines"
 elif [ "$mode" == "expr" ]; then
     expr="${cell_mat_dir}/${cell}/expr_ensembl.csv"
     out_dir_cell="${out_dir}/${cell}/expr/"
     reader="fread"
 else
-    echo "ERROR: Unknown mode '$mode'. Use 'mc' or 'expr'."
+    echo "ERROR: Unknown mode '$mode'. Use 'mc', 'prodavg' or 'expr'."
     exit 1
 fi
 

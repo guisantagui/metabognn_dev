@@ -21,7 +21,7 @@ bash launch_limma_celllist.sh <pert_set> [mode] [g] [qc] [penalty] [cells]
 | argument | values | default |
 |---|---|---|
 | `pert_set` | `drugs`, `crispr`, `shrna` | required |
-| `mode` | `mc` (MetChange labels), `expr` (expression labels) | `mc` |
+| `mode` | `mc` (MetChange labels), `expr` (expression labels), `prodavg` (no-LP baseline from `scripts/mc_genepert_assoc/build_producer_average.py`; output `<CELL>/prodavg/<penalty>...`) | `mc` |
 | `g` | `none`, `regress_g` (remove the global axis `g` before fitting) | `none` |
 | `qc` | `qc_pass` (LINCS QC-passing wells only), `all` | `qc_pass` |
 | `penalty` | MetChange penalty, i.e. the input `<penalty>_concat/` | `rank` |
