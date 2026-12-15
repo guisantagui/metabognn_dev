@@ -22,7 +22,9 @@ Context for this list: report 15 (2026-12-15, the genetic positive control on LI
       decided.** Fix the reading beforehand: if the producer average reproduces B, B does not support the LP.
 
 **2. Confirm B on Tahoe-100M (item i, the decisive one)**
-- [ ] 2.1 Build pseudobulk expression per drug × dose × line from the cells. Only the metadata is downloaded.
+- [ ] 2.1 Build pseudobulk expression per drug × dose × line from the cells. Script written and tested on six
+      shards (2026-12-15): `cd scripts/tahoe && bash submit_tahoe_pseudobulk.sh`. Not launched yet. The
+      conversion of the counts into MetChange input matrices is still to write.
 - [ ] 2.2 Rank penalties, MetChange (about one LINCS-scale run), contrasts against each line's DMSO, `g` removed.
 - [ ] 2.3 Freeze how the proliferation readout becomes the AUC equivalent, before any result.
 - [ ] 2.4 Apply the frozen target rule to the 379-drug panel and count the drugs that pass.
