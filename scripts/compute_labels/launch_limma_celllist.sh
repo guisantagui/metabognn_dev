@@ -31,7 +31,9 @@ cells="${6:-}"
 
 project_dir="/home/users/gsantamaria/projects/metabognn_dev"
 proj_dir="/scratch/users/gsantamaria/test_large_files/metabognn_dev/"
-workers=64
+# forked limma workers per job; lower it for large expression matrices, which run out
+# of memory with 64 (e.g. WORKERS=20 bash launch_limma_celllist.sh drugs expr none qc_pass rank A549)
+workers="${WORKERS:-64}"
 # only its name is used by the limma launcher (to find the MetChange matrix)
 medium="${project_dir}/data/GEMs/gem_mediums/Human2-GEM/rpmi_medium.json"
 

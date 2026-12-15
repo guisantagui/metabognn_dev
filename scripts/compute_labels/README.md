@@ -84,7 +84,21 @@ bash launch_limma_celllist.sh drugs prodavg regress_g   # labels/drugs/<CELL>/pr
 
 **Resuming:** each perturbation's fit is saved in `<out_dir>/checkpoints/`.
 If a job hits the time limit, resubmit the same command and it continues where
-it stopped. The checkpoint manifest records the perturbations, features,
+it stopped. Once the final tables are written the launcher deletes the
+checkpoints (since 2026-12-15).
+
+**File quota:** the checkpoints are one file per perturbation, and scratch
+allows 1,000,000 files per user. The 12 drug lines have about 305,000
+perturbations per label type, so three label types in flight at once exceed the
+quota: every fit then fails with "function calls resulted in an error", or the
+final write fails with "Disk quota exceeded". Submit a few cell lines at a time
+(sixth argument) and check `lfs quota -h -u $USER /scratch` first. Nothing is
+lost when it happens: free files and resubmit the same command.
+
+**Memory:** the expression matrices of the largest lines (A549, MCF7, PC3,
+U2OS) do not fit 64 forked workers in 200 GB ("unable to fork ... Cannot
+allocate memory", or an OOM kill). Set fewer workers for those:
+`WORKERS=20 bash launch_limma_celllist.sh drugs expr none qc_pass rank A549,MCF7,PC3,U2OS`. The checkpoint manifest records the perturbations, features,
 `--regress_g` and `--qc_pass_only`, and limma stops instead of mixing in
 checkpoints made with other settings.
 

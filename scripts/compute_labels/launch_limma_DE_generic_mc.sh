@@ -15,7 +15,8 @@
 #SBATCH --qos=normal
 
 # Results are checkpointed in <out_dir>/checkpoints: if the job hits the time
-# limit, resubmit it as is and it continues where it stopped.
+# limit, resubmit it as is and it continues where it stopped. The checkpoints
+# are deleted once the final tables are written.
 
 # Script arguments
 ################################################################################
@@ -127,6 +128,25 @@ else
     echo "ERROR: either '${mdat}' or '${expr}' don't exist."
     exit 1
 fi
+# The final tables are built from the checkpoints (one file per perturbation). Once
+# they are written the checkpoints are deleted: they count against the file quota
+# of scratch (1,000,000 files), which a full set of label runs exceeds otherwise.
+# Kept if any table is missing or empty, so that a rerun can still resume.
+ckpt_dir="${out_dir_cell%/}/checkpoints"
+if [[ -d "$ckpt_dir" ]]; then
+    tables_ok=1
+    for f in log2FC.csv pvals.csv qvals.csv basal.csv fit_info.csv; do
+        [[ -s "${out_dir_cell%/}/${f}" ]] || tables_ok=0
+    done
+    if [[ "$tables_ok" == 1 ]]; then
+        n_ckpt=$(find "$ckpt_dir" -mindepth 1 -maxdepth 1 -type f | wc -l)
+        find "$ckpt_dir" -mindepth 1 -maxdepth 1 -type f -delete && rmdir "$ckpt_dir" \
+            && echo "Deleted ${n_ckpt} checkpoint files of ${cell} (final tables written)."
+    else
+        echo "WARNING: a final table is missing or empty in ${out_dir_cell}; checkpoints kept."
+    fi
+fi
+
 conda deactivate
 
 export MAMBA_ROOT_PREFIX="/work/projects/car_t_methylome/software/micromamba"
