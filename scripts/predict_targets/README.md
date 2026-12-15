@@ -94,6 +94,22 @@ similarity), so no candidate scores 0 except "orphans" no training drug shares a
 `rank_prob` control to ~0.63, leaving only `rank_probc` comparable), which also runs the comparisons and draws
 `performance_figure/vs_baseline/`.
 
+**Summary table of the baselines against the model (report 06, section 6.3).** Once the baseline runs exist:
+
+```bash
+python summarize_knn_baseline.py \
+    --runs-dir /scratch/users/gsantamaria/test_large_files/metabognn_dev/results/predict_targets/A549
+```
+
+It reads the rank tables only (no labels), so it takes a few minutes on a login node, in the
+`metabolic_drug_repurposing` environment. For each signature type (`_qsigtop` runs), metric (`rank_probc`,
+`rank_prob`, `spec_prob_timedose`) and method (model, `sources` / `profile` × `k25` / `soft2` / `soft5` /
+`soft10`) it writes the per-drug gap over the method's own control with its bootstrap interval and Wilcoxon p
+(the functions of `plot_performance_panels.py`, so the numbers match the figure), and the paired comparison with
+the model on the same drugs: `model_minus_knn_gap_points` (negative: the baseline is better) and the share of
+drugs each ranks better. Every row is given for all drugs and with the orphans left out (`subset`).
+Output: `<runs-dir>/performance_figure/vs_baseline/knn_summary/knn_summary.tsv` and `README.txt`.
+
 ### Variants
 
 | variant | what changes (vs `mc` unless stated) | out_dir (real; control adds `_shuff`) | wrapper |

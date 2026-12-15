@@ -37,9 +37,46 @@ launch_prism_slurm.sh     PRISM, both arms, 5 cells  ->  reproduce_report10.sh
 | §5 O-glycan negative control | `reproduce_report09.sh 5` | scripted |
 | §6.3 cross-cell signature conservation | **`signature_conservation.py` — no launcher**; also needs local label matrices, not just scores | **GAP** |
 | §9, §9.6 Naia ATP, incl. its expression arm | `run_naia_assoc.sh` | scripted |
+| §10 re-audit of the Naia ATP result (added 2026-12-15) | `launch_naia_reaudit.sh`, via `naia_reaudit.py` | scripted; see below |
 
 §4 is the most load-bearing number in the project for the central thesis (MetChange 0.365 against expression
 0.500 under the same matched design) and had no launcher until 2026-11-25.
+
+### Re-audit of the Naia ATP result (report 09 §10, 2026-12-15)
+
+Report 13 showed that the MMP result (finding A) belonged to the inactive reference group. This applies the
+same checks to the Naia ATP / glycolysis result of report 09 §9. The criteria (R1–R4) were written into the
+docstring of `naia_reaudit.py` before the run.
+
+```bash
+cd scripts/mc_phenotype_assoc
+sbatch launch_naia_reaudit.sh              # about 2-3 h, 6 cores, 96 GB; log in logs/naia_reaudit_<job>.out
+SKIP_ASSOC=1 sbatch launch_naia_reaudit.sh # steps 3-4 only, when the three arms already exist
+```
+
+What it does, all on HEPG2 labels and on scratch:
+
+1. **Phenotype table:** `build_naia_phenotype.py --cell HEPG2 --z-flat 1.0` writes
+   `results/mc_phenotype_assoc/phenotypes_ALL/naia_atp.tsv` (25 ATP_down, 27 ATP_up, 226 inactive).
+2. **Association, three arms** (`mc_phenotype_assoc.py --mode value --mode sign --mode abs`, contrasts
+   ATP_down vs inactive, ATP_up vs inactive, ATP_down vs ATP_up), into `results/mc_phenotype_assoc/HEPG2/`:
+   - `naia_gresid_3way`: `metchange/rank_gresid`, the primary arm (`g` removed before limma);
+   - `naia_mc_ref_3way`: `metchange/rank`, the labels report 09 used;
+   - `naia_expr_ref_3way`: `expr`, with the GPR gene sets.
+3. **Re-audit** (`naia_reaudit.py`, once per arm), into `results/mc_phenotype_assoc/HEPG2/naia_reaudit/`,
+   with prefix `gresid`, `mc_ref` or `expr`:
+   - `<prefix>_drug_level.tsv`: per-group one-sample tests and the three contrasts, for the audited sets;
+   - `<prefix>_strata.tsv`: perturbation-level medians per group × stratum (responsive or not, timepoint);
+   - `<prefix>_adjusted.tsv`: the group difference unadjusted, adjusted for timepoint and expression
+     responsiveness, and adjusted for those plus the measured cytotoxicity z-score. Every drug counts once;
+     p-values come from permuting group labels between drugs (5,000 permutations, seed 0);
+   - `<prefix>.out`: the printed tables, including drugs, perturbations and responsive share per group.
+4. **Matched checks** (`covariate_matched_check.py`, `glycolysis cyto`, 1:1 on measured cytotoxicity and on
+   `n_sig`) for both MetChange arms: `naia_reaudit/matched_<arm>.out`.
+
+The audited sets are fixed in `naia_reaudit.py` (`AUDIT_METABOLITE`, `AUDIT_GENE`); the headline is
+`glycolysis cyto`, statistic `z`, on the `g`-removed arm. The script imports `set_scores`, `contrast_test` and
+`bh` from `mmp_energy_stratified.py`, so the model is the one of report 13 §20.
 
 ## Report 10 — `2026-11-24_prism_gcp_cellpainting.md`
 

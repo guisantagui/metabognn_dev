@@ -158,6 +158,9 @@ first one's real-side numbers exactly on the smoke test. Smoke-tested end to end
 
 ### 6.1 Results (cluster run, downloaded 2026-11-18)
 
+> **Update 2026-12-15:** the dense version (section 6.3) confirms reading 1, removes the caveat of reading 4 and
+> reverses reading 2. The text below is kept as written.
+
 All 12 baseline directories (3 runs x sources / profile x real / `_shuff`, k = 25). **Input check passed for every
 fold of every side**: held-out drugs identical to the run's candidates, every test perturbation found. The
 baselines are on exactly the model's queries and candidates.
@@ -204,6 +207,8 @@ are indicative.
 
 ### 6.2 Dense version (written, launched 2026-11-18)
 
+> **Update 2026-12-15:** the results are in section 6.3.
+
 `baseline_signature_knn.py --beta B`: every training drug with active perturbations votes, weight softmax(B x z),
 z = the query's similarities z-scored over the voting drugs (scale-free, so the same B means the same concentration
 for cosine and Spearman), computed in float64 so a sharp B cannot underflow back to zeros. The only remaining exact
@@ -218,6 +223,86 @@ top-25 numbers reproduce the earlier run. Launcher default is now `BETA="2 5 10"
 `K=25` re-adds it); the figure's baseline rows use the first B. Read B = 2 (diffuse) vs 10 (close to top-k but dense)
 as a robustness check: the conclusion of 6.1 holds only if it holds across B, and on `rank_prob` / `spec` as well
 as `rank_probc`.
+
+### 6.3 Dense version: results (added 2026-12-15)
+
+The dense runs of 6.2 finished on 2026-11-18 (jobs 6349816_0–2) and had not been read until now. All 36
+directories are on scratch (3 runs × sources / profile × B = 2 / 5 / 10 × real / `_shuff`), each with 5 folds and
+the input check passed. Summarised on 2026-12-15 with `scripts/predict_targets/summarize_knn_baseline.py`, which
+reads the rank tables only and uses the figure's own gap functions (section 5.2). Table:
+`results/predict_targets/A549/performance_figure/vs_baseline/knn_summary/knn_summary.tsv` (scratch).
+
+**The conclusion of 6.1 holds across B and on all three metrics for expression and TF. For MetChange it holds on
+two metrics and is a tie on the third.**
+
+Per-drug gap over the method's own shuffled control, in points (median), all drugs. "S" is the model's own input
+(`sources`), "P" the full continuous profile, and the number after it is B.
+
+| `rank_probc` | model | S 2 | S 5 | S 10 | P 2 | P 5 | P 10 |
+|---|---|---|---|---|---|---|---|
+| MetChange (758) | 10.0 | 9.8 | 9.7 | 6.8 | 10.6 | 11.1 | 14.5 |
+| expression (1,358) | 8.5 | 15.3 | 8.1 | 5.9 | 15.5 | 13.9 | 6.8 |
+| TF (1,346) | 8.8 | 17.5 | 8.8 | 5.2 | 18.1 | 15.1 | 8.9 |
+
+| `spec_prob_timedose` | model | S 2 | S 5 | S 10 | P 2 | P 5 | P 10 |
+|---|---|---|---|---|---|---|---|
+| MetChange | 10.2 | 8.2 | 4.3 | 3.1 | 10.2 | 9.5 | 12.2 |
+| expression | 10.5 | 10.8 | 9.2 | 8.4 | 18.4 | 17.6 | 17.0 |
+| TF | 7.8 | 12.3 | 10.2 | 9.5 | 18.9 | 18.3 | 16.7 |
+
+| `rank_prob` | model | S 2 | S 5 | S 10 | P 2 | P 5 | P 10 |
+|---|---|---|---|---|---|---|---|
+| MetChange | 5.8 | 2.6 | 2.9 | 2.9 | 2.5 | 3.4 | 4.8 |
+| expression | 3.4 | 6.2 | 7.1 | 7.5 | 5.8 | 7.7 | 7.9 |
+| TF | 4.0 | 6.4 | 7.7 | 8.5 | 7.5 | 9.3 | 9.7 |
+
+Every baseline gap is significant against its own control (Wilcoxon p ≤ 1e-12). The dense controls sit at 0.500 on
+`spec_prob_timedose`, so that metric is now comparable, as 6.2 intended. On `rank_probc` the baseline controls
+drift to 0.49–0.56, so there the gap is the quantity to read, not the median percentile.
+
+**Paired by drug, model gap minus baseline gap** (median; negative means the baseline is better):
+
+- **Expression and TF:** negative in all 18 comparisons of each (2 representations × 3 B × 3 metrics), from
+  −3.4 to −13.6 points, p ≤ 0.004. The model ranks the true drug better than the baseline for 30–45% of drugs.
+- **MetChange:**
+  - `rank_probc`: −2.4 to −7.7 (p 0.03 to 1e-5; S 10 is −3.6, p 0.1).
+  - `spec_prob_timedose`: −3.2 to −6.5 (p 0.05 to 5e-6; S 10 is −3.2, p 0.2).
+  - `rank_prob`: −0.5 to +1.8. The only comparison that favours the model is P 2 (+1.8, p 0.002); the others
+    are ties (p ≥ 0.3).
+  - The model ranks the true drug better for 40–51% of drugs.
+
+**Without orphans.** 119 of 758 (MetChange), 132 of 1,358 (expression) and 142 of 1,346 (TF) held-out drugs
+share no target token with any training drug, so no similarity baseline can vote for them. Leaving them out,
+every baseline gap grows and the model's barely changes:
+
+| `spec_prob_timedose`, orphans left out | model | S 2 | P 2 | P 5 | P 10 |
+|---|---|---|---|---|---|
+| MetChange (639) | 10.6 | 15.7 | 18.2 | 19.7 | 22.7 |
+| expression (1,226) | 11.8 | 15.6 | 23.2 | 23.0 | 22.5 |
+| TF (1,204) | 9.2 | 19.0 | 24.9 | 22.9 | 22.1 |
+
+The model's gap on the orphans alone was not computed. Its gap changes by at most 1.4 points when they are left
+out, so it has no large advantage there.
+
+**Reading.**
+1. **The no-network baseline beats the trained model, and the ties were hiding how much.** For expression and
+   TF the full-profile baseline reaches 17–19 points on `spec_prob_timedose`, against 8–10 for the model. This
+   supersedes caveat 4 of 6.1: the conclusion is no longer provisional.
+2. **Reading 2 of 6.1 is reversed.** With dense votes the full profile clearly beats the model's 100-sign input
+   for expression and TF (`spec_prob_timedose` 17–19 against 8–12) and for MetChange (10–12 against 3–8). The
+   100-sign input does lose information, so STATUS 6.0b item 3 (continuous weights, larger `--top-n`) is
+   supported again.
+3. **MetChange is where the model is closest to the baseline.** It ties on `rank_prob` and is behind on the two
+   prior-controlled metrics. Its baseline is also the weakest of the three signatures: full profile at
+   B = 10 gives 12.2 points against 17.0 for expression and 16.7 for TF, on a smaller drug set (758).
+4. **B matters for the `sources` input** (`rank_probc`: S 2 is 15–17 for expression and TF, S 10 is 5–6), much
+   less for the full profile on `spec_prob_timedose`. No B was chosen in advance, so quote the range.
+5. **Not done:** the rank-average of model and baseline (6.1, complementarity) for the dense version, and a
+   second seed. The baseline uses the `_qsigtop` runs only.
+
+**Consequence.** By the reading rule of STATUS 6.0b, the network does not earn its place with the current data
+and architecture: similarity of the same signatures to training drugs recovers targets better. Any presentation
+of the model's performance has to show this baseline next to it.
 
 ### 5.2 Statistics on the forest panel (added)
 

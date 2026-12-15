@@ -3,6 +3,63 @@
 *2026-11-25. Assessment of `data/validation/human1_nci60/` before committing to a MetChange run. No analysis
 has been done; this establishes what the data is, what is reachable, and what will go wrong.*
 
+> **UPDATE 2026-12-15 — how this report reads after reports 12, 13, 14 and 15.** Nothing below has been
+> deleted or edited; this note and three short pointers (sections 10.1, 11 and 12.5) are the only additions.
+>
+> **Sections 1–7, the NCI-60 design. It was run (report 13 Part II) and it is null.**
+> - MetChange with `g` removed: mean r +0.062 in the agreement direction, p 0.25. METAFlux and the expression producer average are at
+>   the floor as well, so the 11 lines cannot rank the methods.
+> - The primary statistic that was run is the per-metabolite Spearman across the 11 lines, averaged over the
+>   14 metabolites the network can produce. That is not the between-cell differential with crossed signs
+>   fixed in section 6. Report 13 does not discuss the change.
+> - Of the 25 usable metabolites, 11 are import-only and carry no metabolite-specific signal.
+> - Section 5 (no mtDNA genes in CellMiner): DepMap 26Q3 has them and is parsed for 49 lines. CellMiner was
+>   also missing QARS1, now fixed (report 13 §12).
+> - Report 14: MetChange is as reproducible across the two RNA-seq sources as expression (0.52–0.54 against
+>   0.51), so the flux null is not noise.
+>
+> **Sections 6.5–6.6, reaction-centric methods ruled out as the wrong unit.** STATUS now calls that too
+> narrow. METAFlux was evaluated as a real alternative: no advantage on NCI-60 (report 13 §15–16) and not
+> reproducible across RNA-seq sources (0.07, report 14). It is not a candidate signature.
+>
+> **Sections 8 and 9.2, the one-dimensional label matrix. This holds and is now explained.**
+> - Report 12: the LP averages over routes, and PC1 is exactly the uniform mean `g` (r −1.0000).
+> - Report 13 §6: `g` is structural, not drug-driven. It holds 94% of the variance between replicate DMSO
+>   wells; batch explains about half of it and drugs about 12%.
+> - Consequence in use since then: remove `g` per cell line before limma (`limma_DE.R --regress_g`).
+>
+> **Sections 10.1, 10.2 and 11, "MetChange beats the producer average" and "first evidence that the
+> stoichiometric integration contributes". Withdrawn (report 13 §3–5 and §20).**
+> - The MMP-down vs inactive contrast is carried by the **inactive** group. On `g`-removed labels MMP-down
+>   sits at zero (`z` −0.003, p 0.49) and the inactive group at +0.48 (p 2e-26).
+> - MMP-up vs inactive gives the same AUROC as MMP-down vs inactive (0.349 and 0.349).
+> - The inactive group's signal sits in non-responsive, mostly 6 h perturbations.
+> - So the four-arm table of 10.1 is correct as numbers, but what MetChange separates there and the producer
+>   average does not is a property of the reference group. It says nothing about membrane potential.
+> - Adjusted for timepoint and expression responsiveness, both MMP directions still deviate from inactive
+>   drugs alike, and MMP-down vs MMP-up shows no glycolysis, pyruvate or TCA difference (report 13 §20).
+>
+> **Section 10.3c, relative only, no absolute direction.** This stands. Report 13 completes it: the absolute
+> statistics are null for the contrast, and the relative one belongs to the inactive group.
+>
+> **Section 12, the A549 control "passes".** The numbers stand: the contrast needs HepG2 labels. What it no
+> longer supports is "HepG2 metabolism, not compound chemistry". Since the contrast is a noise-floor shift in
+> the inactive group's HepG2 perturbations, its absence with A549 labels may only mean that the A549 label set
+> has a different floor. This is my reading; no report tests it. STATUS item a (DMSO-vs-DMSO comparisons,
+> per-timepoint recentring) would.
+>
+> **Section 8.7 item 1, the producer-average null on PRISM.** Still not done. Report 15 §7 proposes it as the
+> next step, since finding B is the only result left standing and was never tested against that null.
+>
+> **Since then, on the question of section 11 (does the LP add anything for the FNN):**
+> - The genetic positive control is null, for MetChange and for the producer average (report 15).
+> - A no-network kNN baseline recovers targets better than the trained model (report 06 §6.3).
+> - Report 12 §10 reduced the FNN question to one test that is still not run: is the `g`-removed MetChange
+>   residual complementary to expression, or a lossy summary of it?
+>
+> **Job note.** In the rerun of this report's analyses, sections 10.4 and 11 of `reproduce_report11.sh` never
+> ran (time limit; report 13 §2, STATUS item b).
+
 **Summary.** Feasible, and it would be the first dataset in the project that measures the quantity MetChange
 actually claims. All 26 exchange metabolites are reachable in the MetChange feature space, all 11 cell lines
 have RNA-seq, and that RNA-seq covers **98.5% of GEM genes - slightly better than the LINCS data the existing
@@ -415,6 +472,9 @@ row". n = 144 cases / 475 controls throughout. Random-set p floor 0.004975 (201 
 
 ### 10.1 MMP_down, the `z` statistic
 
+> **Update 2026-12-15:** this contrast is carried by the inactive reference group (report 13 §3–5). See the
+> note at the top of the report.
+
 | set | variant | MetChange | producer-avg | residual | expression |
 |---|---|---|---|---|---|
 | tca | cyto_nohub | 0.393 **rand 0.005** | 0.460 rand 0.43 | 0.375 **rand 0.040** | 0.405 rand 0.12 |
@@ -622,6 +682,9 @@ the four-arm comparison; it is the first thing to run.
 
 ## 11. Where this leaves the FNN question
 
+> **Update 2026-12-15:** the premise of this section (10.1 as evidence for the LP) is withdrawn. See the note
+> at the top of the report.
+
 Section 8 said the case for MetChange lives entirely in its residual, and that whether the residual predicts
 was untested. Section 10 tests it on the project's strongest existing result and the answer is **yes, it
 survives** - weakened, but significant, and still beating both expression comparators.
@@ -731,6 +794,16 @@ A549's absolute expression matrix - the one that happens to be local - is the wr
 needs `cell_matrices/HEPG2/expr.csv`, by transfer or by running the diagnostic on the cluster.
 
 ### 12.5 Status of the claims in this report
+
+> **Update 2026-12-15, status of the same claims today** (the original table is kept below):
+>
+> | claim | status on 2026-12-15 |
+> |---|---|
+> | MetChange is ~1-dimensional, and the LP is what collapses it (8, 9.2) | **holds**, explained (report 12); the axis is structural and mostly batch (report 13 §6) |
+> | MetChange beats the producer average; the signal is not the global component (10.1) | **withdrawn as evidence about MMP**: the contrast belongs to the inactive group (report 13) |
+> | the association is HepG2 metabolism, not compound chemistry (12.2) | **no longer supported**: it needs HepG2 labels, but what it reflects is the reference group's noise floor |
+> | the MMP-down direction has a transcriptional reading (10.3b) | **moot**: MMP-down sits at zero on `g`-removed labels |
+> | any of this generalises to another phenotype | PRISM finding B stands (reports 10, 13 §21); the Naia ATP result was re-audited on 2026-12-15 (report 09 §10) |
 
 | claim | status |
 |---|---|

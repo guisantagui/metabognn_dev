@@ -17,6 +17,58 @@
 > prints the directional table. Results in this report predate that and have no `sign_mean` column; the runs
 > would need repeating with `--mode sign` to get one.
 
+> **UPDATE 2026-12-15 — how this report reads after reports 12, 13, 14 and 15.** Nothing below has been
+> deleted or edited. This note, short pointers at sections 3, 4, 6 and 9.6, and the new section 10 are the only
+> additions.
+>
+> **Sections 3 and 4, the MMP-down result (finding A). Withdrawn as a statement about membrane potential
+> (report 13 §3–5 and §20).**
+> - The MMP-down vs inactive contrast is carried by the **inactive** reference group. On `g`-removed labels
+>   MMP-down sits at zero on the TCA endpoints (`z` −0.003, p 0.49) and the inactive group at +0.48 (p 2e-26).
+> - MMP-up vs inactive gives the same AUROC as MMP-down vs inactive (0.349 and 0.349).
+> - The inactive group's signal sits in non-responsive, mostly 6 h perturbations. The matching used here
+>   covered `n_sig` and cytotoxicity, but not timepoint.
+> - With timepoint and expression responsiveness adjusted, both MMP directions still deviate from inactive
+>   drugs alike, and MMP-down vs MMP-up shows no glycolysis, pyruvate or TCA difference (report 13 §20).
+>
+> **What that does to the claims of this report:**
+> - **"HepG2-specific" (section 3):** the numbers stand. The contrast appears only with HepG2 labels. But it
+>   is a property of how the inactive group's HepG2 perturbations score, not a metabolic phenotype that
+>   MetChange tracks in the right cell line. The other seven lines being null may only mean that their label
+>   sets have a different noise floor. That last sentence is my reading; no report tests it.
+> - **"Rules out the chemotype explanation" (summary, section 3):** the logic still holds for what it covers:
+>   identical compounds give the contrast in one label set only. It no longer leads to "HepG2 biology".
+> - **MetChange 0.365 against expression 0.500, matched (section 4):** correct as numbers, and no longer
+>   evidence that the stoichiometric layer carries information about MMP that expression lacks. In report 13
+>   §20 it is expression that separates MMP-down from MMP-up on central-carbon genes (q about 0.02), and
+>   MetChange does not.
+> - **MMP-up and energy currency (section 3.1):** on `g`-removed labels, adenylates and energy currency are
+>   harder to produce in MMP-up drugs than in inactive ones (+0.27 and +0.19, q 0.002). Adenylates are also
+>   harder to produce in MMP-up than in MMP-down drugs (q 0.04). Report 13 keeps this as a post-hoc lead, not
+>   a finding.
+> - **O-glycan negative control (section 5):** never re-examined after report 13. It may be a property of the
+>   inactive group as well.
+>
+> **Section 6, the decisive next experiment (LINCS genetic perturbations).** Run on 2026-12-15 (report 15). All
+> four pre-registered primaries are null, for MetChange and for the no-LP producer average. In L1000 a
+> single-enzyme knockout leaves no specific footprint, so it could not serve as the positive control.
+>
+> **Section 8, the candidate datasets.**
+> - Xu was run and is underpowered by construction (11 against 12; report 10 §5).
+> - PRISM was run and gave finding B, the only result standing today (reports 10 and 13 §21).
+> - Nyffeler was not run.
+>
+> **Section 9, the Naia ATP result.** Re-audited on 2026-12-15 with the checks that undid finding A. The
+> result is in the new section 10 at the end of this report.
+>
+> **Section 9.6, "the same pattern as section 4, independently replicated".** The section 4 half of that table
+> is withdrawn (above). For the Naia half see section 10.
+>
+> **Also since then:**
+> - The label matrix is one-dimensional, and the common axis `g` is structural and about half batch
+>   (reports 12 and 13 §6). All results here are on labels with `g` left in.
+> - LINCS QC was never applied to these labels (STATUS, 2026-12-10): 23% of HepG2 wells fail it.
+
 # Report 09 — The MetChange / membrane-potential association is specific to the cell line the phenotype was measured in
 
 *2026-11-23. Cross-cell-line run of the label-level association of reports 07-08, over the 8 LINCS core cell
@@ -64,6 +116,9 @@ and 427 inactive.** Every number below is on exactly those drugs, so the only th
 columns is the cell line.
 
 ## 3. MetChange, MMP-down: HepG2 only
+
+> **Update 2026-12-15:** the contrast below is carried by the inactive reference group (report 13). See the
+> note at the top of the report.
 
 `tca mito_nohub`, statistic `z`, MMP-down vs inactive:
 
@@ -125,6 +180,9 @@ not a second positive.
 
 ## 4. The expression arm, corrected: not "cell-general", mostly responsiveness
 
+> **Update 2026-12-15:** the head-to-head below no longer supports an advantage of MetChange for MMP. See the
+> note at the top of the report.
+
 The first version of this report read the expression arm from **pooled** numbers and concluded it was
 cell-line general. Under responsiveness matching that does not hold. `tca gene` (z), MMP-down, common set:
 
@@ -171,6 +229,8 @@ glycosyltransferase expression - and it shows the cross-cell design **discrimina
 findings** rather than flagging everything: TCA is HepG2-only, O-glycan is not.
 
 ## 6. What this does and does not establish
+
+> **Update 2026-12-15:** superseded in part by reports 13 and 15. See the note at the top of the report.
 
 **Excluded, and this is the main gain:** the compound-class / chemotype explanation. Identical compounds in
 all eight comparisons cannot give a signal in one cell line and nothing in seven. Report 08, section 2 listed
@@ -579,6 +639,9 @@ metabolite sets is therefore unsurprising - and it is the reason a single shared
 stress-related, is a poor explanation for both at once.
 
 ### 9.6 Head to head with the expression baseline: MetChange survives the viability control, expression does not
+
+> **Update 2026-12-15:** the section 4 column of the comparison below is withdrawn (report 13); the Naia
+> column is re-audited in section 10.
 
 *Run after 9.5, on the same phenotype table and the same 25/226 drugs.
 `results/mc_phenotype_assoc/HEPG2/naia_atp_expr/`, HEPG2 expression labels with the GPR gene sets.*
