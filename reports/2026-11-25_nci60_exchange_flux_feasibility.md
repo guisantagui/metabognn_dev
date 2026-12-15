@@ -803,7 +803,7 @@ needs `cell_matrices/HEPG2/expr.csv`, by transfer or by running the diagnostic o
 > | MetChange beats the producer average; the signal is not the global component (10.1) | **withdrawn as evidence about MMP**: the contrast belongs to the inactive group (report 13) |
 > | the association is HepG2 metabolism, not compound chemistry (12.2) | **no longer supported**: it needs HepG2 labels, but what it reflects is the reference group's noise floor |
 > | the MMP-down direction has a transcriptional reading (10.3b) | **moot**: MMP-down sits at zero on `g`-removed labels |
-> | any of this generalises to another phenotype | PRISM finding B stands (reports 10, 13 §21); the Naia ATP result was re-audited on 2026-12-15 (report 09 §10) |
+> | any of this generalises to another phenotype | PRISM finding B stands (reports 10, 13 §21); the Naia ATP / glycolysis result passes its re-audit of 2026-12-15 (report 09 §10) |
 
 | claim | status |
 |---|---|

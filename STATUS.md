@@ -1,3 +1,72 @@
+# To do — validation of MetChange itself, as of 2026-12-15
+
+Scope: only what validates MetChange. Everything that belongs to the FNN is left out (kNN baseline, recipe,
+network rebuild, residual-vs-expression complementarity). The item letters and numbers in brackets are those
+of "Open, in priority order" below, where the detail is. The order here is a suggestion, not a decision.
+
+Context for this list: report 15 (2026-12-15, the genetic positive control on LINCS is null), report 06 §6.3–6.4
+(kNN baseline) and the update notes of 2026-12-15 at the top of reports 09 and 11.
+
+**0. Label prerequisites (they block most of what follows)**
+- [ ] 0.1 Refit all drug labels on QC-passing wells (`limma_DE.R --qc_pass_only`). Decided 2026-12-10; no
+      `*_qcpass` drug labels exist on scratch yet.
+- [ ] 0.2 `g`-removed labels for the five PRISM lines (A375, A549, HT29, MCF7, PC3). Only HEPG2 has
+      `rank_gresid`.
+- [ ] 0.3 Producer-average labels for the same lines (`scripts/mc_genepert_assoc/build_producer_average.py`,
+      then limma with `prodavg regress_g`).
+
+**1. Finding B on the data in hand (PRISM)**
+- [ ] 1.1 Recheck B on the QC-filtered labels, reported whichever way it goes (decided 2026-12-10).
+- [ ] 1.2 Absolute version of B on `g`-removed labels (item j).
+- [ ] 1.3 B's frozen specification on the producer-average labels. **Proposed in report 15 §7, not yet
+      decided.** Fix the reading beforehand: if the producer average reproduces B, B does not support the LP.
+
+**2. Confirm B on Tahoe-100M (item i, the decisive one)**
+- [ ] 2.1 Build pseudobulk expression per drug × dose × line from the cells. Only the metadata is downloaded.
+- [ ] 2.2 Rank penalties, MetChange (about one LINCS-scale run), contrasts against each line's DMSO, `g` removed.
+- [ ] 2.3 Freeze how the proliferation readout becomes the AUC equivalent, before any result.
+- [ ] 2.4 Apply the frozen target rule to the 379-drug panel and count the drugs that pass.
+- [ ] 2.5 Run the frozen specification once, unchanged.
+- [ ] 2.6 LINCS–Tahoe MetChange agreement on the shared A549 and HT29 pairs (422 pairs).
+
+**3. Confirm B on GDSC**
+- [ ] 3.1 Count, among the nine labelled lines, the drugs that pass the target rule and have L1000 signatures.
+- [ ] 3.2 Run once, only if that gives clearly more than 10 cell pairs or new drugs.
+
+**4. Checks independent of B**
+- [ ] 4.1 On-target metabolic inhibitors (item m): count usable Tahoe drugs per enzyme class, write the
+      specification, reuse `scripts/mc_genepert_assoc/positive_control_test.py`.
+- [ ] 4.2 Cell cycle in Tahoe (item n): pre-register that the dNTP score tracks S-phase arrest.
+- [ ] 4.3 Genetic control on fully measured profiles (Perturb-seq): count GEM enzymes with enough cells and a
+      detectable response, then specify, with hop 1–2 against the producer average as primary (report 15 §7).
+
+**5. Flux ground truth**
+- [ ] 5.1 Rerun NCI-60 dimensionality, flux notebook and source agreement on the QARS1-fixed runs (relaunched
+      2026-12-08), and add the DepMap arms (item g).
+- [ ] 5.2 Original CORE data, Jain et al. 2012, all 60 lines (item e): the only flux test with power.
+
+**6. Noise-floor diagnostics, left over from finding A (item a)**
+- [ ] 6.1 Does the +0.31 offset at 6 h appear in DMSO-vs-DMSO comparisons? If so, `z` needs per-timepoint
+      recentring.
+- [ ] 6.2 One-sample tests against an empirical reference instead of zero.
+
+**7. Audits and housekeeping**
+- [x] 7.1 Naia ATP re-audit (report 09 §10, done 2026-12-15). The glycolysis result passes the four criteria
+      fixed beforehand: it belongs to the ATP_down group, ATP_up does not separate from inactive drugs, and it
+      survives timepoint, responsiveness and measured cytotoxicity on `g`-removed labels (−0.30 in `z`,
+      p 0.003). It is a 6 h effect on 25 drugs, post hoc in its pathway; the TCA rows do not pass.
+- [ ] 7.1b Rerun `launch_naia_reaudit.sh` on the QC-filtered, `g`-removed HepG2 labels (after 0.1–0.2), criteria
+      unchanged, and add the producer-average arm (after 0.3). The launcher's label paths need pointing at the
+      `_qcpass` directories.
+- [ ] 7.2 O-glycan negative control (report 08 §3): never re-examined after report 13.
+- [ ] 7.3 Finish report 11 §10.4 and §11 (item b); fix the derived arms' matching (item c).
+- [ ] 7.4 HepG2 GEM-only ranking sensitivity run (item 2; launcher exists, not run).
+- [ ] 7.5 Drop the dead medium-supplied features from the sets (item 7).
+- [ ] 7.6 Confirm the route-averaging mechanism with Gurobi (item 5).
+- [ ] 7.7 Adenylate lead in MMP-up drugs (item o), characterisation only.
+
+Cheapest to start now: 0.1–0.3 and 1.1–1.3. The long pole is 2.1, which can run in parallel.
+
 # Another dataset to look at: Tahoe-100M
 https://www.cell.com/cell/fulltext/S0092-8674(26)01008-1
 

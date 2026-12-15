@@ -39,7 +39,7 @@ DEFAULT_SCRATCH = "/scratch/users/gsantamaria/test_large_files/metabognn_dev"
 ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 ap.add_argument("--proj_dir", default=DEFAULT_PROJ)
 ap.add_argument("--scratch_dir", default=DEFAULT_SCRATCH)
-ap.add_argument("--sets", default="crispr,shrna")
+ap.add_argument("--sets", default="crispr,shrna", help="comma-separated: crispr, shrna, drugs")
 ap.add_argument("--cells", default="", help="comma-separated subset (default: every line of each set)")
 ap.add_argument("--penalty", default="rank")
 ap.add_argument("--rows_from", default="metchange/rank_gresid_qcpass",
@@ -55,8 +55,9 @@ producers = producer_genes(gem_f, include_currency=True)
 only = {c for c in args.cells.split(",") if c}
 
 for s in [x for x in args.sets.split(",") if x]:
-    cells = pd.read_csv(os.path.join(args.proj_dir, f"data/LINCS/selection/{s}/cells.tsv"),
-                        sep="\t", header=None)[0].astype(str).tolist()
+    # drugs: the core cell lines, as in compute_labels/launch_limma_celllist.sh (added 2026-12-15)
+    cell_f = "data/LINCS/core_cell_lines.tsv" if s == "drugs" else f"data/LINCS/selection/{s}/cells.tsv"
+    cells = pd.read_csv(os.path.join(args.proj_dir, cell_f), sep="\t", header=None)[0].astype(str).tolist()
     for c in cells:
         if only and c not in only:
             continue

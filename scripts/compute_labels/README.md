@@ -45,6 +45,43 @@ bash launch_limma_celllist.sh crispr                 # after scripts/metchange f
 bash launch_limma_celllist.sh shrna expr none qc_pass rank A375,ASC   # two cell lines only
 ```
 
+**Where to submit:** the jobs ask for 128 cores and 200 GB, which iris batch
+nodes (28 cores, 112 GB) cannot give. Submit from an aion login node; scratch is
+shared.
+
+### Recomputing the drug labels (STATUS to-do of 2026-12-15, group 0)
+
+The drug labels fitted before 2026-12-10 include wells that fail LINCS QC, and
+only HEPG2 has `g`-removed labels. To refit them for all core cell lines:
+
+```bash
+cd scripts/compute_labels
+
+# 0.1 QC-passing wells only (qc_pass is the default)
+bash launch_limma_celllist.sh drugs expr             # labels/drugs/<CELL>/expr_qcpass/
+bash launch_limma_celllist.sh drugs mc               # labels/drugs/<CELL>/metchange/rank_qcpass/
+
+# 0.2 the same with the global axis g removed
+bash launch_limma_celllist.sh drugs mc regress_g     # labels/drugs/<CELL>/metchange/rank_gresid_qcpass/
+
+# 0.3 no-LP baseline (producer average). Needs the pvals.csv of 0.2 for the row list.
+cd ../mc_genepert_assoc
+sbatch launch_build_producer_average.sh --sets drugs
+cd ../compute_labels
+bash launch_limma_celllist.sh drugs prodavg regress_g   # labels/drugs/<CELL>/prodavg/rank_gresid_qcpass/
+```
+
+- Each line submits one job per cell line. YAPC, MDAMB231 and U2OS are skipped
+  by the `mc` and `prodavg` modes until their MetChange results are
+  concatenated (`scripts/metchange/README.md`:
+  `sbatch --array=10-12 ... mc_res_concat_list_launcher.sh drugs`).
+- To run only some lines, give them as the sixth argument, for example the
+  five PRISM lines:
+  `bash launch_limma_celllist.sh drugs mc regress_g qc_pass rank A375,A549,HT29,MCF7,PC3`.
+- MetChange itself is computed per well, so it is not rerun.
+- The old directories (`expr/`, `metchange/rank/`, `metchange/rank_gresid/`)
+  are left in place.
+
 **Resuming:** each perturbation's fit is saved in `<out_dir>/checkpoints/`.
 If a job hits the time limit, resubmit the same command and it continues where
 it stopped. The checkpoint manifest records the perturbations, features,

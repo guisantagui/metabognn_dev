@@ -281,7 +281,7 @@ every baseline gap grows and the model's barely changes:
 | expression (1,226) | 11.8 | 15.6 | 23.2 | 23.0 | 22.5 |
 | TF (1,204) | 9.2 | 19.0 | 24.9 | 22.9 | 22.1 |
 
-The model's gap on the orphans alone was not computed. Its gap changes by at most 1.4 points when they are left
+The model's gap on the orphans alone was not computed here; it is in section 6.4. Its gap changes by at most 1.4 points when they are left
 out, so it has no large advantage there.
 
 **Reading.**
@@ -303,6 +303,40 @@ out, so it has no large advantage there.
 **Consequence.** By the reading rule of STATUS 6.0b, the network does not earn its place with the current data
 and architecture: similarity of the same signatures to training drugs recovers targets better. Any presentation
 of the model's performance has to show this baseline next to it.
+
+### 6.4 Scope of 6.3, and the drugs the baseline cannot reach (added 2026-12-15, after 6.3)
+
+Three limits on what 6.3 shows, raised when it was read:
+
+1. **Label generation.** Model and baseline in 6.3 both use the labels of 2026-11-18: MetChange `rank` with
+   the global axis `g` left in, and no LINCS QC filter. No A549 `g`-removed labels exist yet (only HEPG2 has
+   `rank_gresid`), and no model has been trained on `g`-removed or QC-filtered labels. So 6.3 is a
+   like-for-like comparison on the old labels. It says nothing about the MetChange arm on the new ones; the
+   expression and TF arms are not affected by `g`, only by the QC filter.
+2. **One cell line.** Everything is A549. Whether pooling cell lines helps the network more than the baseline
+   is untested. The baseline also gains reference drugs from pooling, so both have to be rerun.
+3. **Unseen targets.** The baseline can only vote for targets a training drug carries. The network can score
+   any protein, and that is the intended use. The orphans isolate this case, so the model's gap on the orphans
+   alone was computed (`subset = orphans_only` in `knn_summary.tsv`):
+
+| orphans only: model gap over its control, points | MetChange (119) | expression (132) | TF (142) |
+|---|---|---|---|
+| `rank_probc` | 7.6 [1.4, 11.1], p 0.03 | 1.6 [−2.4, 7.0], p 0.2 | 4.0 [−0.2, 7.6], p 0.3 |
+| `spec_prob_timedose` | 5.0 [−3.2, 12.3], p 0.5 | −2.0 [−6.0, 5.3], p 0.8 | −1.1 [−9.6, 3.1], p 0.2 |
+| `rank_prob` | 3.4 [0.5, 6.8], p 0.006 | 0.5 [−0.6, 2.5], p 0.3 | −0.1 [−1.4, 1.4], p 0.6 |
+
+- The baseline is at exactly 0 on `rank_prob` and `spec_prob_timedose` there, as it must be.
+- **For expression and TF the model does not recover unseen targets:** no gap on any metric, and the true
+  drug sits at the median (0.47–0.52 on the prior-controlled metrics).
+- **For MetChange there is a weak signal:** two of three metrics above the control, with a median percentile
+  still near 0.5 (0.48 on `rank_probc`).
+- On plain `rank_prob` the true drug of an orphan sits at 0.83–0.90, worse than chance, for all three
+  signatures: the learned protein prior ranks never-seen targets low.
+
+**Reading.** The argument for the network is generalisation to targets and inputs the training set does not
+cover. On the current A549 runs that is not yet delivered: where the baseline cannot vote, the model is at or
+near chance, with a hint for MetChange only. So the orphan gap, not the average gap, is the number to track
+when the model is retrained on the new labels and on several cell lines.
 
 ### 5.2 Statistics on the forest panel (added)
 

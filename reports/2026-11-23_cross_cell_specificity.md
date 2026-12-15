@@ -58,11 +58,13 @@
 > - PRISM was run and gave finding B, the only result standing today (reports 10 and 13 §21).
 > - Nyffeler was not run.
 >
-> **Section 9, the Naia ATP result.** Re-audited on 2026-12-15 with the checks that undid finding A. The
-> result is in the new section 10 at the end of this report.
+> **Section 9, the Naia ATP result.** Re-audited on 2026-12-15 with the checks that undid finding A (new
+> section 10 at the end of this report). The glycolysis result passes: it belongs to the ATP_down group, ATP_up
+> does not separate from inactive drugs, and it survives timepoint, responsiveness and measured cytotoxicity on
+> `g`-removed labels. The TCA rows do not pass.
 >
 > **Section 9.6, "the same pattern as section 4, independently replicated".** The section 4 half of that table
-> is withdrawn (above). For the Naia half see section 10.
+> is withdrawn (above). The Naia half holds (section 10).
 >
 > **Also since then:**
 > - The label matrix is one-dimensional, and the common axis `g` is structural and about half batch
@@ -738,3 +740,128 @@ scripts, repeating the mistake recorded in section 7. `--robustness` and `compar
 so that nothing in section 9 depends on a command that is not in the repository; the numbers above were
 re-derived from these scripts, and the Fisher p-value in 9.5 is new because the one-off had only estimated the
 ratio.
+
+## 10. Re-audit of section 9 with the checks that undid finding A (added 2026-12-15)
+
+*Run on 2026-12-15 (job 6537931). Code: `scripts/mc_phenotype_assoc/naia_reaudit.py`, launcher
+`launch_naia_reaudit.sh`; how to run it is in `REPRODUCING.md` there. Outputs on scratch:
+`results/mc_phenotype_assoc/HEPG2/naia_{gresid,mc_ref,expr_ref}_3way/` and `.../HEPG2/naia_reaudit/`.*
+
+Report 13 showed that the MMP result of sections 3–4 belonged to the inactive reference group. This section
+asks the same of the Naia ATP result. Four criteria were written into the script before the run. The headline
+is `glycolysis cyto`, statistic `z`, on the `g`-removed HepG2 labels (`metchange/rank_gresid`).
+
+### 10.1 Verdict
+
+**The glycolysis result passes all four criteria. Unlike finding A, it belongs to the case group.**
+
+| criterion | result on `g`-removed labels | holds |
+|---|---|---|
+| R1: ATP_down itself differs from zero | ATP_down `z` −0.21 (p 0.015); also on the uncentred statistics (median −6.2, p 0.004; sign −0.19, p 0.005). Inactive +0.10 (p 0.017). ATP_up +0.11 (p 0.90) | yes |
+| R2: ATP_up does not separate from inactive the same way; ATP_down differs from ATP_up | ATP_up − inactive −0.07 (p 0.51). ATP_down − ATP_up −0.23 (p 0.039) | yes, narrowly |
+| R3: survives timepoint, expression responsiveness and measured cytotoxicity | ATP_down − inactive −0.27 (p 0.007) adjusted; −0.30 (p 0.003) with cytotoxicity added | yes |
+| R4: beats size-matched random sets | random-set p 0.040 for `z` (0.010 median, 0.005 sign) | yes, narrowly for `z` |
+
+Differences are in `z` units, first group minus second; negative means easier to produce in the first group.
+p-values for R2 and R3 are permutation p-values with group labels shuffled between drugs, every drug counting
+once (the model of report 13 §20).
+
+**What it is:** in HepG2, drugs that lower ATP in SH-SY5Y cells make cytosolic glycolysis intermediates easier
+to produce than inactive drugs do, and than ATP-raising drugs do. With `g` removed the uncentred statistics
+agree, so this can be read as an absolute move. The direction fits a glycolytic upshift when mitochondrial ATP
+supply falls. That reading is post hoc: section 9.4 called the glycolysis result "biologically odd".
+
+**What it is not yet:** a confirmed finding. See 10.5.
+
+### 10.2 The report 09 numbers reproduce on the cluster labels
+
+Reference arm (`metchange/rank`, the labels of section 9), `glycolysis cyto` `z`, ATP_down vs inactive:
+- pooled AUROC 0.265, p 1.1e-04, random-set p 0.005 (section 9.1: 0.265, 1.1e-04, 0.005);
+- matched on measured cytotoxicity 0.173, p 0.0025, 15 pairs (section 9.2: 0.173, 0.0025);
+- ATP_up vs inactive 0.491, p 0.88.
+
+On the reference arm the uncentred statistics are null for the contrast (AUROC 0.56–0.60, random-set p 1.0),
+as they were for finding A. There `g` is left in, and it dominates them.
+
+### 10.3 The `g`-removed arm, all audited sets
+
+ATP_down (25 drugs) against inactive (226) and against ATP_up (27). "adj" adjusts for timepoint and expression
+responsiveness; "+cyt" adds the measured cytotoxicity z-score. q is BH over the ten sets.
+
+| set | ATP_down − inactive, adj (p) | +cyt (p, q) | ATP_up − inactive, adj (p) | ATP_down − ATP_up, +cyt (p) |
+|---|---|---|---|---|
+| **`glycolysis` cyto** | **−0.27 (0.007)** | **−0.30 (0.003, 0.018)** | −0.07 (0.51) | **−0.26 (0.019)** |
+| `glycolysis_endpoints` | −0.49 (0.017) | −0.58 (0.005, 0.018) | −0.05 (0.79) | −0.62 (0.017) |
+| `ppp` all | −0.32 (0.007) | −0.34 (0.004, 0.018) | −0.11 (0.36) | −0.28 (0.030) |
+| `pyruvate` cyto | −0.29 (0.035) | −0.32 (0.019, 0.038) | −0.04 (0.80) | −0.39 (0.019) |
+| `tca` cyto | −0.37 (0.040) | −0.37 (0.046, 0.065) | −0.13 (0.47) | −0.35 (0.11) |
+| `tca_endpoints` | −0.61 (0.039) | −0.63 (0.034, 0.056) | −0.28 (0.33) | −0.55 (0.18) |
+| `oxphos` mito | +0.02 (0.78) | +0.02 (0.82) | −0.06 (0.33) | +0.08 (0.42) |
+| `energy_currency` | +0.11 (0.15) | +0.14 (0.075) | −0.04 (0.61) | +0.21 (0.027) |
+| `adenylates` | +0.09 (0.53) | +0.11 (0.43) | −0.08 (0.55) | +0.24 (0.19) |
+| `redox_couples` | +0.19 (0.080) | +0.25 (0.017, 0.038) | +0.01 (0.88) | +0.31 (0.035) |
+| `Δg` (the global axis) | +0.08 (0.26) | +0.05 (0.49) | −0.02 (0.78) | +0.02 (0.84) |
+
+- **ATP_up vs inactive is null on every set.** This is the test finding A failed: there, MMP-up separated from
+  inactive drugs exactly as MMP-down did.
+- **Glycolysis, its endpoints, PPP and pyruvate** hold against both references. They overlap heavily, so they
+  are one result, not four.
+- **The TCA sets are a different case, and they repeat finding A.** One-sample: ATP_down −0.49 (p 0.34) on
+  `tca_endpoints`, inactive **+0.56 (p 4e-06)**. The contrast is carried by the inactive group, it fails the
+  random-set control (0.11–0.15), and it disappears against ATP_up. Do not quote TCA for this phenotype.
+- **`energy_currency` is harder to produce in ATP_down than in ATP_up drugs** (+0.21, p 0.027; one-sample
+  ATP_down +0.19, p 0.005). Section 9.1 found it null on the labels with `g` left in. It was not the headline,
+  so it is a lead. Its direction is the one a drug that lowers ATP would be expected to give.
+- **The global axis itself does not differ between groups.**
+
+Drug-level AUROC for the headline on this arm: ATP_down vs inactive 0.323 (p 0.004); matched on measured
+cytotoxicity 0.218 (p 0.009, 15 pairs); ATP_down vs ATP_up 0.356 (p 0.076). The last is not significant at
+drug level without the covariates.
+
+### 10.4 Where the signal sits
+
+Perturbation level, `glycolysis cyto` `z`, `g`-removed arm (median; Wilcoxon against zero):
+
+| stratum | ATP_down | inactive | ATP_up |
+|---|---|---|---|
+| 6 h, responsive | −0.24 (16 perturbations, 15 drugs; p 0.013) | +0.09 (109; p 0.03) | +0.01 (12) |
+| 6 h, non-responsive | −0.42 (9, 8 drugs; p 0.055) | +0.03 (105; p 0.98) | +0.13 (16) |
+| 24 h, responsive | +0.25 (27, **5 drugs**; p 0.09) | +0.25 (239; p 1e-08) | +0.01 (27, 4 drugs) |
+| 24 h, non-responsive | −0.38 (3) | +0.21 (119; p 4e-04) | +0.06 (4) |
+
+- **It is a 6 h result.** 23 of the 25 ATP_down drugs have a 6 h profile, and there they sit below zero whether
+  or not the perturbation is responsive, while inactive and ATP_up drugs sit at or just above zero.
+- **At 24 h there is no difference,** but only 5 ATP_down drugs have a 24 h profile, so this is uninformative.
+- **The inactive group has its own positive floor at 24 h** (+0.21 to +0.25), the phenomenon of report 13 §5.
+  It does not create the contrast here: the adjusted model compares within timepoint, and at 6 h, where the
+  cases are, the inactive floor is near zero.
+- Group composition: ATP_down is responsive in 78% of perturbations (inactive 60%, ATP_up 68%), 45% of its
+  perturbations are at 6 h (inactive 35%), and its median cytotoxicity z is +1.9 (inactive −0.7).
+
+**Expression arm** (GPR gene sets): `oxphos` −0.26 (p 0.03) and `ppp` −0.21 (p 0.02) unadjusted, falling to
+−0.16 (p 0.16) and −0.15 (p 0.10) with all covariates; nothing at q < 0.05, and `glycolysis` genes are null
+(−0.03, p 0.66). This agrees with section 9.6: the MetChange glycolysis result survives the covariates and
+has no counterpart in the glycolysis genes.
+
+### 10.5 Caveats
+
+- **The pathway was chosen post hoc in section 9,** and this re-audit uses the same 25 drugs. It removes the
+  reference-group explanation; it cannot remove the selection.
+- **25 cases, effectively 23 at 6 h.** R2 and R4 pass narrowly (p 0.039 and 0.040).
+- **The comparator is the subsystem gene set,** not the per-metabolite producer average. Whether the LP is
+  needed for this result is not tested (the question of report 15 §7 for finding B applies here too).
+- **Labels predate the LINCS QC filter,** and 23% of HepG2 wells fail it.
+- **Phenotype and label cell lines differ** (SH-SY5Y against HepG2), and the labels come from one line.
+- **The inactive group is not a clean zero** on this arm either (10.3, TCA; 10.4, 24 h).
+
+### 10.6 Consequences
+
+- **Section 9 stands, narrowed:** glycolysis-family sets, ATP_down, on `g`-removed labels, as a 6 h effect.
+  The TCA rows of 9.1 and 9.6 do not stand.
+- **Section 9.6, MetChange against expression under the viability control:** holds for the Naia column.
+- **Report 13 §19 said finding B was the only result standing.** This is a second one, weaker and post hoc in
+  its pathway. The two differ in design: B uses labels from five non-HepG2 lines, and this one uses HepG2
+  labels against a phenotype measured in another cell line.
+- **Next, with the criteria unchanged:** rerun `launch_naia_reaudit.sh` on the QC-filtered, `g`-removed HepG2
+  labels once they exist (STATUS to-do 0.1–0.2), and add the producer-average arm. Since the criteria and the
+  set are now fixed, that run is a confirmation on refitted labels, though on the same drugs.

@@ -25,7 +25,8 @@ Three outputs, all restricted to the audited sets:
                             contrasts, copied from the arm's onesample_results.tsv and
                             set_results.tsv (drug level, as reports 09 and 13 section 3-4).
   <prefix>_strata.tsv       perturbation level: per group and stratum (all, responsive,
-                            non-responsive, each timepoint), the median set score and a
+                            non-responsive, each timepoint, and timepoint x responsiveness;
+                            the last added 2026-12-15 after the first run), the median set score and a
                             Wilcoxon test against zero (report 13 section 5, there ad hoc).
   <prefix>_adjusted.tsv     per contrast A vs B, the weighted regression of
                             mmp_energy_stratified.py (every drug counts once, drug-level
@@ -148,7 +149,9 @@ def main():
     # 2. strata
     strata = [("all", np.ones(len(meta), bool)), ("responsive", meta.resp.to_numpy()),
               ("non_responsive", (~meta.resp).to_numpy())] + \
-             [(f"{t:g}h", (meta.time == t).to_numpy()) for t in times]
+             [(f"{t:g}h", (meta.time == t).to_numpy()) for t in times] + \
+             [(f"{t:g}h_{r}", ((meta.time == t) & (meta.resp == (r == "responsive"))).to_numpy())
+              for t in times for r in ("responsive", "non_responsive")]
     rows = []
     for (name, variant, st), v in scores.items():
         y = v[idx]

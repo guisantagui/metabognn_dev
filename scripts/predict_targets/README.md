@@ -107,7 +107,7 @@ It reads the rank tables only (no labels), so it takes a few minutes on a login 
 `soft10`) it writes the per-drug gap over the method's own control with its bootstrap interval and Wilcoxon p
 (the functions of `plot_performance_panels.py`, so the numbers match the figure), and the paired comparison with
 the model on the same drugs: `model_minus_knn_gap_points` (negative: the baseline is better) and the share of
-drugs each ranks better. Every row is given for all drugs and with the orphans left out (`subset`).
+drugs each ranks better. Every row is given for all drugs, with the orphans left out, and for the orphans alone (`subset`).
 Output: `<runs-dir>/performance_figure/vs_baseline/knn_summary/knn_summary.tsv` and `README.txt`.
 
 ### Variants

@@ -10,7 +10,7 @@ model runs they were scored against, and writes one table with, for every signat
   - the paired comparison with the model on the same drugs: model gap minus baseline gap (median, Wilcoxon p)
     and the share of drugs the model ranks better (real percentile lower than the baseline's).
 
-Every row is given for all drugs and without orphans. An orphan is a held-out drug none of whose target tokens
+Every row is given for all drugs, without orphans, and for the orphans alone. An orphan is a held-out drug none of whose target tokens
 is carried by a training drug (`target_shared_with_references` False in the baseline's rank table), so no
 similarity baseline can vote for it.
 
@@ -99,8 +99,8 @@ def main():
             jm, gm, _ = ppp.gaps(args.runs_dir, run, stratified_spec, metric)
             for method, b in methods:
                 j, g, folds = ppp.gaps(args.runs_dir, b, stratified_spec, metric)
-                for subset in ("all", "no_orphans"):
-                    keep = [d for d in g.index if subset == "all" or d not in orphans]
+                for subset in ("all", "no_orphans", "orphans_only"):
+                    keep = [d for d in g.index if subset == "all" or (d in orphans) == (subset == "orphans_only")]
                     row = {"signature": sig, "metric": metric, "method": method, "subset": subset,
                            "folds": len(folds)}
                     row.update(describe(j.loc[keep], g.loc[keep]))
